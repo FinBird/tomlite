@@ -97,7 +97,7 @@ public readonly struct TomlLocalTime : IEquatable<TomlLocalTime>
     {
         var baseText = $"{Hour:D2}:{Minute:D2}:{Second:D2}";
         if (Nanosecond == 0) return baseText;
-        var frac = Nanosecond.ToString("D9").TrimEnd('0');
+        var frac = Nanosecond.ToString("D9", System.Globalization.CultureInfo.InvariantCulture).TrimEnd('0');
         return $"{baseText}.{frac}";
     }
 

@@ -113,3 +113,40 @@ public sealed class AdvancedConfig
     [TomlIgnore]
     public string RuntimeNotes { get; set; } = "ignored";
 }
+
+[TomlSerializable]
+public sealed class RequiredNoAttributeConfig
+{
+    public required string Id { get; init; }
+    public required int Retries { get; set; }
+    public string? Note { get; set; }
+}
+
+[TomlSerializable]
+public record class RecordServiceConfig
+{
+    public required string ServiceName { get; init; }
+    public int Port { get; set; }
+    public IReadOnlyList<string> Tags { get; init; } = [];
+    public IReadOnlyCollection<EndpointSample> Endpoints { get; set; } = [];
+}
+
+[TomlSerializable]
+public readonly record struct RecordPoint(int X, int Y);
+
+[TomlSerializable]
+public sealed class Net10ReadOnlyAndFieldConfig
+{
+    public string NormalizedHost
+    {
+        get;
+        set => field = value.Trim().ToLowerInvariant();
+    } = "";
+
+    public IReadOnlyList<int> Ports { get; init; } = [];
+    public IReadOnlyCollection<string> Regions { get; set; } = [];
+    public IReadOnlyList<LogLevel> Levels { get; set; } = [];
+    public IReadOnlyCollection<LogLevel> AuditLevels { get; init; } = [];
+    public IReadOnlyList<EndpointSample> PrimaryList { get; set; } = [];
+    public IReadOnlyCollection<EndpointSample> BackupCollection { get; set; } = [];
+}

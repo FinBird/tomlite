@@ -19,7 +19,7 @@ namespace Tomlite.Generator
         public static readonly DiagnosticDescriptor MemberExcluded = new(
             id: "TOML0001",
             title: "Tomlite member excluded from generated code",
-            messageFormat: "Member '{1}' of type '{2}' on '{0}' is not supported by the Tomlite generator ({3}); supported member types are bool, int, long, float, double, string, TOML/BCL date-time types, enums, nullable value types, nested [TomlSerializable] types, and their 1D arrays or List<T>. The member was excluded from the generated Read/Write.",
+            messageFormat: "Member '{1}' of type '{2}' on '{0}' is not supported by the Tomlite generator ({3}); supported member types are bool, int, long, float, double, string, TOML/BCL date-time types, enums, nullable value types, nested [TomlSerializable] types, and their 1D arrays, List<T>, IReadOnlyList<T>, or IReadOnlyCollection<T>. The member was excluded from the generated Read/Write.",
             category: Category,
             defaultSeverity: DiagnosticSeverity.Warning,
             isEnabledByDefault: true);
@@ -206,7 +206,7 @@ namespace Tomlite.Generator
             var map = new Dictionary<string, EnumHelperInfo>(StringComparer.Ordinal);
             foreach (var member in model.Members)
             {
-                if (member.Kind is MemberKind.Enum or MemberKind.EnumArray or MemberKind.EnumList
+                if (member.Kind == MemberKind.Enum
                     && !map.ContainsKey(member.ClrType))
                 {
                     map[member.ClrType] = new EnumHelperInfo(
@@ -221,12 +221,12 @@ namespace Tomlite.Generator
         private static string MemberStorageType(MemberModel member)
         {
             string baseType = EscapeTypeReference(member.ClrType);
-            return member.Kind switch
+            return member.Collection switch
             {
-                MemberKind.ScalarArray or MemberKind.DateTimeArray or MemberKind.EnumArray or MemberKind.NestedArray
-                    => baseType + "[]",
-                MemberKind.ScalarList or MemberKind.DateTimeList or MemberKind.EnumList or MemberKind.NestedList
-                    => $"global::System.Collections.Generic.List<{baseType}>",
+                CollectionKind.Array => baseType + "[]",
+                CollectionKind.List => $"global::System.Collections.Generic.List<{baseType}>",
+                CollectionKind.ReadOnlyList => $"global::System.Collections.Generic.IReadOnlyList<{baseType}>",
+                CollectionKind.ReadOnlyCollection => $"global::System.Collections.Generic.IReadOnlyCollection<{baseType}>",
                 _ => member.IsNullableValue ? baseType + "?" : baseType,
             };
         }
@@ -241,226 +241,124 @@ namespace Tomlite.Generator
             string keyLiteral = EscapeStringLiteral(member.TomlKey);
             string clrType = EscapeTypeReference(member.ClrType);
 
-            switch (member.Kind)
+            if (member.Collection == CollectionKind.None)
             {
-                case MemberKind.Scalar or MemberKind.DateTime when !member.IsNullableValue:
-                    AppendLine(sb, indent,
-                        $"{targetExpr} = node[\"{keyLiteral}\"].Get<{clrType}>(default);");
-                    break;
+                switch (member.Kind)
+                {
+                    case MemberKind.Scalar or MemberKind.DateTime when !member.IsNullableValue:
+                        AppendLine(sb, indent,
+                            $"{targetExpr} = node[\"{keyLiteral}\"].Get<{clrType}>(default);");
+                        break;
 
-                case MemberKind.Scalar or MemberKind.DateTime when member.IsNullableValue:
-                    AppendLine(sb, indent, "{");
-                    AppendLine(sb, indent, $"    var __node = node[\"{keyLiteral}\"];");
-                    AppendLine(sb, indent, $"    {targetExpr} = __node.Exists ? __node.Get<{clrType}>() : ({clrType}?)null;");
-                    AppendLine(sb, indent, "}");
-                    break;
-
-                case MemberKind.Enum:
-                    {
-                        var helper = enumHelpers[member.ClrType];
+                    case MemberKind.Scalar or MemberKind.DateTime when member.IsNullableValue:
                         AppendLine(sb, indent, "{");
-                        AppendLine(sb, indent, $"    var __enumNode = node[\"{keyLiteral}\"];");
-                        if (member.IsNullableValue)
+                        AppendLine(sb, indent, $"    var __node = node[\"{keyLiteral}\"];");
+                        AppendLine(sb, indent, $"    {targetExpr} = __node.Exists ? __node.Get<{clrType}>() : ({clrType}?)null;");
+                        AppendLine(sb, indent, "}");
+                        break;
+
+                    case MemberKind.Enum:
                         {
-                            AppendLine(sb, indent, $"    {targetExpr} = __enumNode.Exists ? ParseEnum_{helper.Id}(__enumNode) : ({clrType}?)null;");
+                            var helper = enumHelpers[member.ClrType];
+                            AppendLine(sb, indent, "{");
+                            AppendLine(sb, indent, $"    var __enumNode = node[\"{keyLiteral}\"];");
+                            if (member.IsNullableValue)
+                            {
+                                AppendLine(sb, indent, $"    {targetExpr} = __enumNode.Exists ? ParseEnum_{helper.Id}(__enumNode) : ({clrType}?)null;");
+                            }
+                            else
+                            {
+                                AppendLine(sb, indent, $"    {targetExpr} = __enumNode.Exists ? ParseEnum_{helper.Id}(__enumNode) : default;");
+                            }
+                            AppendLine(sb, indent, "}");
+                            break;
                         }
-                        else
+
+                    case MemberKind.NestedObject:
                         {
-                            AppendLine(sb, indent, $"    {targetExpr} = __enumNode.Exists ? ParseEnum_{helper.Id}(__enumNode) : default;");
+                            string companion = EscapeTypeReference(member.CompanionFqn);
+                            AppendLine(sb, indent, "{");
+                            AppendLine(sb, indent, $"    var tableNode = node[\"{keyLiteral}\"];");
+                            AppendLine(sb, indent, "    if (tableNode.IsTable)");
+                            AppendLine(sb, indent, "    {");
+                            AppendLine(sb, indent, $"        {targetExpr} = {companion}.Read(tableNode);");
+                            AppendLine(sb, indent, "    }");
+                            AppendLine(sb, indent, "    else if (tableNode.Exists)");
+                            AppendLine(sb, indent, "    {");
+                            AppendLine(sb, indent, "        throw new global::Tomlite.TomlTypeMismatchException(tableNode.PathText, global::Tomlite.TomlKind.Table, tableNode.Kind);");
+                            AppendLine(sb, indent, "    }");
+                            AppendLine(sb, indent, "    else");
+                            AppendLine(sb, indent, "    {");
+                            AppendLine(sb, indent, member.IsNullableValue
+                                ? $"        {targetExpr} = ({clrType}?)null;"
+                                : $"        {targetExpr} = default;");
+                            AppendLine(sb, indent, "    }");
+                            AppendLine(sb, indent, "}");
+                            break;
                         }
-                        AppendLine(sb, indent, "}");
-                        break;
-                    }
-
-                case MemberKind.ScalarArray or MemberKind.DateTimeArray:
-                    AppendLine(sb, indent, "{");
-                    AppendLine(sb, indent, $"    var arrayNode = node[\"{keyLiteral}\"];");
-                    AppendLine(sb, indent, $"    {clrType}[] arrayValue;");
-                    AppendLine(sb, indent, "    if (arrayNode.IsArray)");
-                    AppendLine(sb, indent, "    {");
-                    AppendLine(sb, indent, $"        arrayValue = new {clrType}[arrayNode.Count];");
-                    AppendLine(sb, indent, "        for (int i = 0; i < arrayValue.Length; i++)");
-                    AppendLine(sb, indent, "        {");
-                    AppendLine(sb, indent, $"            arrayValue[i] = arrayNode[i].Get<{clrType}>(default);");
-                    AppendLine(sb, indent, "        }");
-                    AppendLine(sb, indent, "    }");
-                    AppendLine(sb, indent, "    else if (arrayNode.Exists)");
-                    AppendLine(sb, indent, "    {");
-                    AppendLine(sb, indent, "        throw new global::Tomlite.TomlTypeMismatchException(arrayNode.PathText, global::Tomlite.TomlKind.Array, arrayNode.Kind);");
-                    AppendLine(sb, indent, "    }");
-                    AppendLine(sb, indent, "    else");
-                    AppendLine(sb, indent, "    {");
-                    AppendLine(sb, indent, $"        arrayValue = global::System.Array.Empty<{clrType}>();");
-                    AppendLine(sb, indent, "    }");
-                    AppendLine(sb, indent, $"    {targetExpr} = arrayValue;");
-                    AppendLine(sb, indent, "}");
-                    break;
-
-                case MemberKind.ScalarList or MemberKind.DateTimeList:
-                    AppendLine(sb, indent, "{");
-                    AppendLine(sb, indent, $"    var listNode = node[\"{keyLiteral}\"];");
-                    AppendLine(sb, indent, $"    global::System.Collections.Generic.List<{clrType}> listValue;");
-                    AppendLine(sb, indent, "    if (listNode.IsArray)");
-                    AppendLine(sb, indent, "    {");
-                    AppendLine(sb, indent, $"        listValue = new global::System.Collections.Generic.List<{clrType}>(listNode.Count);");
-                    AppendLine(sb, indent, "        for (int i = 0; i < listNode.Count; i++)");
-                    AppendLine(sb, indent, "        {");
-                    AppendLine(sb, indent, $"            listValue.Add(listNode[i].Get<{clrType}>(default));");
-                    AppendLine(sb, indent, "        }");
-                    AppendLine(sb, indent, "    }");
-                    AppendLine(sb, indent, "    else if (listNode.Exists)");
-                    AppendLine(sb, indent, "    {");
-                    AppendLine(sb, indent, "        throw new global::Tomlite.TomlTypeMismatchException(listNode.PathText, global::Tomlite.TomlKind.Array, listNode.Kind);");
-                    AppendLine(sb, indent, "    }");
-                    AppendLine(sb, indent, "    else");
-                    AppendLine(sb, indent, "    {");
-                    AppendLine(sb, indent, $"        listValue = new global::System.Collections.Generic.List<{clrType}>();");
-                    AppendLine(sb, indent, "    }");
-                    AppendLine(sb, indent, $"    {targetExpr} = listValue;");
-                    AppendLine(sb, indent, "}");
-                    break;
-
-                case MemberKind.EnumArray:
-                    {
-                        var helper = enumHelpers[member.ClrType];
-                        AppendLine(sb, indent, "{");
-                        AppendLine(sb, indent, $"    var arrayNode = node[\"{keyLiteral}\"];");
-                        AppendLine(sb, indent, $"    {clrType}[] arrayValue;");
-                        AppendLine(sb, indent, "    if (arrayNode.IsArray)");
-                        AppendLine(sb, indent, "    {");
-                        AppendLine(sb, indent, $"        arrayValue = new {clrType}[arrayNode.Count];");
-                        AppendLine(sb, indent, "        for (int i = 0; i < arrayValue.Length; i++)");
-                        AppendLine(sb, indent, "        {");
-                        AppendLine(sb, indent, $"            arrayValue[i] = ParseEnum_{helper.Id}(arrayNode[i]);");
-                        AppendLine(sb, indent, "        }");
-                        AppendLine(sb, indent, "    }");
-                        AppendLine(sb, indent, "    else if (arrayNode.Exists)");
-                        AppendLine(sb, indent, "    {");
-                        AppendLine(sb, indent, "        throw new global::Tomlite.TomlTypeMismatchException(arrayNode.PathText, global::Tomlite.TomlKind.Array, arrayNode.Kind);");
-                        AppendLine(sb, indent, "    }");
-                        AppendLine(sb, indent, "    else");
-                        AppendLine(sb, indent, "    {");
-                        AppendLine(sb, indent, $"        arrayValue = global::System.Array.Empty<{clrType}>();");
-                        AppendLine(sb, indent, "    }");
-                        AppendLine(sb, indent, $"    {targetExpr} = arrayValue;");
-                        AppendLine(sb, indent, "}");
-                        break;
-                    }
-
-                case MemberKind.EnumList:
-                    {
-                        var helper = enumHelpers[member.ClrType];
-                        AppendLine(sb, indent, "{");
-                        AppendLine(sb, indent, $"    var listNode = node[\"{keyLiteral}\"];");
-                        AppendLine(sb, indent, $"    global::System.Collections.Generic.List<{clrType}> listValue;");
-                        AppendLine(sb, indent, "    if (listNode.IsArray)");
-                        AppendLine(sb, indent, "    {");
-                        AppendLine(sb, indent, $"        listValue = new global::System.Collections.Generic.List<{clrType}>(listNode.Count);");
-                        AppendLine(sb, indent, "        for (int i = 0; i < listNode.Count; i++)");
-                        AppendLine(sb, indent, "        {");
-                        AppendLine(sb, indent, $"            listValue.Add(ParseEnum_{helper.Id}(listNode[i]));");
-                        AppendLine(sb, indent, "        }");
-                        AppendLine(sb, indent, "    }");
-                        AppendLine(sb, indent, "    else if (listNode.Exists)");
-                        AppendLine(sb, indent, "    {");
-                        AppendLine(sb, indent, "        throw new global::Tomlite.TomlTypeMismatchException(listNode.PathText, global::Tomlite.TomlKind.Array, listNode.Kind);");
-                        AppendLine(sb, indent, "    }");
-                        AppendLine(sb, indent, "    else");
-                        AppendLine(sb, indent, "    {");
-                        AppendLine(sb, indent, $"        listValue = new global::System.Collections.Generic.List<{clrType}>();");
-                        AppendLine(sb, indent, "    }");
-                        AppendLine(sb, indent, $"    {targetExpr} = listValue;");
-                        AppendLine(sb, indent, "}");
-                        break;
-                    }
-
-                case MemberKind.NestedObject:
-                    {
-                        string companion = EscapeTypeReference(member.CompanionFqn);
-                        AppendLine(sb, indent, "{");
-                        AppendLine(sb, indent, $"    var tableNode = node[\"{keyLiteral}\"];");
-                        AppendLine(sb, indent, "    if (tableNode.IsTable)");
-                        AppendLine(sb, indent, "    {");
-                        AppendLine(sb, indent, $"        {targetExpr} = {companion}.Read(tableNode);");
-                        AppendLine(sb, indent, "    }");
-                        AppendLine(sb, indent, "    else if (tableNode.Exists)");
-                        AppendLine(sb, indent, "    {");
-                        AppendLine(sb, indent, "        throw new global::Tomlite.TomlTypeMismatchException(tableNode.PathText, global::Tomlite.TomlKind.Table, tableNode.Kind);");
-                        AppendLine(sb, indent, "    }");
-                        AppendLine(sb, indent, "    else");
-                        AppendLine(sb, indent, "    {");
-                        AppendLine(sb, indent, member.IsNullableValue
-                            ? $"        {targetExpr} = ({clrType}?)null;"
-                            : $"        {targetExpr} = default;");
-                        AppendLine(sb, indent, "    }");
-                        AppendLine(sb, indent, "}");
-                        break;
-                    }
-
-                case MemberKind.NestedArray:
-                    {
-                        string companion = EscapeTypeReference(member.CompanionFqn);
-                        AppendLine(sb, indent, "{");
-                        AppendLine(sb, indent, $"    var arrayNode = node[\"{keyLiteral}\"];");
-                        AppendLine(sb, indent, $"    {clrType}[] arrayValue;");
-                        AppendLine(sb, indent, "    if (arrayNode.IsArray)");
-                        AppendLine(sb, indent, "    {");
-                        AppendLine(sb, indent, $"        arrayValue = new {clrType}[arrayNode.Count];");
-                        AppendLine(sb, indent, "        for (int i = 0; i < arrayValue.Length; i++)");
-                        AppendLine(sb, indent, "        {");
-                        AppendLine(sb, indent, "            var itemNode = arrayNode[i];");
-                        AppendLine(sb, indent, "            if (!itemNode.IsTable)");
-                        AppendLine(sb, indent, "            {");
-                        AppendLine(sb, indent, "                throw new global::Tomlite.TomlTypeMismatchException(itemNode.PathText, global::Tomlite.TomlKind.Table, itemNode.Kind);");
-                        AppendLine(sb, indent, "            }");
-                        AppendLine(sb, indent, $"            arrayValue[i] = {companion}.Read(itemNode);");
-                        AppendLine(sb, indent, "        }");
-                        AppendLine(sb, indent, "    }");
-                        AppendLine(sb, indent, "    else if (arrayNode.Exists)");
-                        AppendLine(sb, indent, "    {");
-                        AppendLine(sb, indent, "        throw new global::Tomlite.TomlTypeMismatchException(arrayNode.PathText, global::Tomlite.TomlKind.Array, arrayNode.Kind);");
-                        AppendLine(sb, indent, "    }");
-                        AppendLine(sb, indent, "    else");
-                        AppendLine(sb, indent, "    {");
-                        AppendLine(sb, indent, $"        arrayValue = global::System.Array.Empty<{clrType}>();");
-                        AppendLine(sb, indent, "    }");
-                        AppendLine(sb, indent, $"    {targetExpr} = arrayValue;");
-                        AppendLine(sb, indent, "}");
-                        break;
-                    }
-
-                case MemberKind.NestedList:
-                    {
-                        string companion = EscapeTypeReference(member.CompanionFqn);
-                        AppendLine(sb, indent, "{");
-                        AppendLine(sb, indent, $"    var listNode = node[\"{keyLiteral}\"];");
-                        AppendLine(sb, indent, $"    global::System.Collections.Generic.List<{clrType}> listValue;");
-                        AppendLine(sb, indent, "    if (listNode.IsArray)");
-                        AppendLine(sb, indent, "    {");
-                        AppendLine(sb, indent, $"        listValue = new global::System.Collections.Generic.List<{clrType}>(listNode.Count);");
-                        AppendLine(sb, indent, "        for (int i = 0; i < listNode.Count; i++)");
-                        AppendLine(sb, indent, "        {");
-                        AppendLine(sb, indent, "            var itemNode = listNode[i];");
-                        AppendLine(sb, indent, "            if (!itemNode.IsTable)");
-                        AppendLine(sb, indent, "            {");
-                        AppendLine(sb, indent, "                throw new global::Tomlite.TomlTypeMismatchException(itemNode.PathText, global::Tomlite.TomlKind.Table, itemNode.Kind);");
-                        AppendLine(sb, indent, "            }");
-                        AppendLine(sb, indent, $"            listValue.Add({companion}.Read(itemNode));");
-                        AppendLine(sb, indent, "        }");
-                        AppendLine(sb, indent, "    }");
-                        AppendLine(sb, indent, "    else if (listNode.Exists)");
-                        AppendLine(sb, indent, "    {");
-                        AppendLine(sb, indent, "        throw new global::Tomlite.TomlTypeMismatchException(listNode.PathText, global::Tomlite.TomlKind.Array, listNode.Kind);");
-                        AppendLine(sb, indent, "    }");
-                        AppendLine(sb, indent, "    else");
-                        AppendLine(sb, indent, "    {");
-                        AppendLine(sb, indent, $"        listValue = new global::System.Collections.Generic.List<{clrType}>();");
-                        AppendLine(sb, indent, "    }");
-                        AppendLine(sb, indent, $"    {targetExpr} = listValue;");
-                        AppendLine(sb, indent, "}");
-                        break;
-                    }
+                }
+                return;
             }
+
+            bool isList = member.Collection == CollectionKind.List;
+            string nodeVar = isList ? "listNode" : "arrayNode";
+            string valVar = isList ? "listValue" : "arrayValue";
+
+            AppendLine(sb, indent, "{");
+            AppendLine(sb, indent, $"    var {nodeVar} = node[\"{keyLiteral}\"];");
+            AppendLine(sb, indent, isList
+                ? $"    global::System.Collections.Generic.List<{clrType}> {valVar};"
+                : $"    {clrType}[] {valVar};");
+            AppendLine(sb, indent, $"    if ({nodeVar}.IsArray)");
+            AppendLine(sb, indent, "    {");
+            AppendLine(sb, indent, isList
+                ? $"        {valVar} = new global::System.Collections.Generic.List<{clrType}>({nodeVar}.Count);"
+                : $"        {valVar} = new {clrType}[{nodeVar}.Count];");
+            AppendLine(sb, indent, isList
+                ? $"        for (int i = 0; i < {nodeVar}.Count; i++)"
+                : $"        for (int i = 0; i < {valVar}.Length; i++)");
+            AppendLine(sb, indent, "        {");
+
+            if (member.Kind == MemberKind.NestedObject)
+            {
+                string companion = EscapeTypeReference(member.CompanionFqn);
+                AppendLine(sb, indent, $"            var itemNode = {nodeVar}[i];");
+                AppendLine(sb, indent, "            if (!itemNode.IsTable)");
+                AppendLine(sb, indent, "            {");
+                AppendLine(sb, indent, "                throw new global::Tomlite.TomlTypeMismatchException(itemNode.PathText, global::Tomlite.TomlKind.Table, itemNode.Kind);");
+                AppendLine(sb, indent, "            }");
+                AppendLine(sb, indent, isList
+                    ? $"            {valVar}.Add({companion}.Read(itemNode));"
+                    : $"            {valVar}[i] = {companion}.Read(itemNode);");
+            }
+            else if (member.Kind == MemberKind.Enum)
+            {
+                var helper = enumHelpers[member.ClrType];
+                AppendLine(sb, indent, isList
+                    ? $"            {valVar}.Add(ParseEnum_{helper.Id}({nodeVar}[i]));"
+                    : $"            {valVar}[i] = ParseEnum_{helper.Id}({nodeVar}[i]);");
+            }
+            else
+            {
+                AppendLine(sb, indent, isList
+                    ? $"            {valVar}.Add({nodeVar}[i].Get<{clrType}>(default));"
+                    : $"            {valVar}[i] = {nodeVar}[i].Get<{clrType}>(default);");
+            }
+
+            AppendLine(sb, indent, "        }");
+            AppendLine(sb, indent, "    }");
+            AppendLine(sb, indent, $"    else if ({nodeVar}.Exists)");
+            AppendLine(sb, indent, "    {");
+            AppendLine(sb, indent, $"        throw new global::Tomlite.TomlTypeMismatchException({nodeVar}.PathText, global::Tomlite.TomlKind.Array, {nodeVar}.Kind);");
+            AppendLine(sb, indent, "    }");
+            AppendLine(sb, indent, "    else");
+            AppendLine(sb, indent, "    {");
+            AppendLine(sb, indent, isList
+                ? $"        {valVar} = new global::System.Collections.Generic.List<{clrType}>();"
+                : $"        {valVar} = global::System.Array.Empty<{clrType}>();");
+            AppendLine(sb, indent, "    }");
+            AppendLine(sb, indent, $"    {targetExpr} = {valVar};");
+            AppendLine(sb, indent, "}");
         }
 
         private static void AppendWritePrepare(StringBuilder sb, string indent, MemberModel member, int index)
@@ -469,16 +367,9 @@ namespace Tomlite.Generator
             string localName = $"member{index}";
             AppendLine(sb, indent, $"var {localName} = value.{memberIdentifier};");
 
-            bool canBeReference = member.Kind switch
-            {
-                MemberKind.Scalar => member.ClrType == "string",
-                MemberKind.ScalarArray or MemberKind.ScalarList or
-                MemberKind.DateTimeArray or MemberKind.DateTimeList or
-                MemberKind.EnumArray or MemberKind.EnumList or
-                MemberKind.NestedArray or MemberKind.NestedList => true,
-                MemberKind.NestedObject => !member.IsNestedValueType && !member.IsNullableValue,
-                _ => false,
-            };
+            bool canBeReference = member.Collection != CollectionKind.None
+                || (member.Kind == MemberKind.Scalar && member.ClrType == "string")
+                || (member.Kind == MemberKind.NestedObject && !member.IsNestedValueType && !member.IsNullableValue);
 
             if (canBeReference && !member.IsNullableReference)
             {
@@ -486,21 +377,32 @@ namespace Tomlite.Generator
                 AppendLine(sb, indent,
                     $"if ({localName} is null) {{ throw new global::System.ArgumentNullException(nameof(value), \"Property '{propLit}' cannot be null.\"); }}");
 
-                if (member.ClrType == "string" && member.Kind == MemberKind.ScalarArray)
+                if (member.ClrType == "string")
                 {
-                    AppendLine(sb, indent, $"for (int i = 0; i < {localName}.Length; i++)");
-                    AppendLine(sb, indent, "{");
-                    AppendLine(sb, indent,
-                        $"    if ({localName}[i] is null) {{ throw new global::System.ArgumentException(\"Property '{propLit}' cannot contain null elements.\", nameof(value)); }}");
-                    AppendLine(sb, indent, "}");
-                }
-                else if (member.ClrType == "string" && member.Kind == MemberKind.ScalarList)
-                {
-                    AppendLine(sb, indent, $"for (int i = 0; i < {localName}.Count; i++)");
-                    AppendLine(sb, indent, "{");
-                    AppendLine(sb, indent,
-                        $"    if ({localName}[i] is null) {{ throw new global::System.ArgumentException(\"Property '{propLit}' cannot contain null elements.\", nameof(value)); }}");
-                    AppendLine(sb, indent, "}");
+                    if (member.Collection == CollectionKind.Array)
+                    {
+                        AppendLine(sb, indent, $"for (int i = 0; i < {localName}.Length; i++)");
+                        AppendLine(sb, indent, "{");
+                        AppendLine(sb, indent,
+                            $"    if ({localName}[i] is null) {{ throw new global::System.ArgumentException(\"Property '{propLit}' cannot contain null elements.\", nameof(value)); }}");
+                        AppendLine(sb, indent, "}");
+                    }
+                    else if (member.Collection == CollectionKind.List)
+                    {
+                        AppendLine(sb, indent, $"for (int i = 0; i < {localName}.Count; i++)");
+                        AppendLine(sb, indent, "{");
+                        AppendLine(sb, indent,
+                            $"    if ({localName}[i] is null) {{ throw new global::System.ArgumentException(\"Property '{propLit}' cannot contain null elements.\", nameof(value)); }}");
+                        AppendLine(sb, indent, "}");
+                    }
+                    else if (member.Collection is CollectionKind.ReadOnlyList or CollectionKind.ReadOnlyCollection)
+                    {
+                        AppendLine(sb, indent, $"foreach (var __elem in {localName})");
+                        AppendLine(sb, indent, "{");
+                        AppendLine(sb, indent,
+                            $"    if (__elem is null) {{ throw new global::System.ArgumentException(\"Property '{propLit}' cannot contain null elements.\", nameof(value)); }}");
+                        AppendLine(sb, indent, "}");
+                    }
                 }
             }
         }
@@ -513,233 +415,211 @@ namespace Tomlite.Generator
             Dictionary<string, EnumHelperInfo> enumHelpers)
         {
             string keyLiteral = EscapeStringLiteral(member.TomlKey);
+            string clrType = EscapeTypeReference(member.ClrType);
+
+            if (member.Collection == CollectionKind.None)
+            {
+                switch (member.Kind)
+                {
+                    case MemberKind.Scalar when member.IsNullableValue && member.ClrType == "float":
+                        AppendLine(sb, indent, $"if ({valueAccess}.HasValue)");
+                        AppendLine(sb, indent, "{");
+                        AppendLine(sb, indent, $"    node[\"{keyLiteral}\"] = (double){valueAccess}.Value;");
+                        AppendLine(sb, indent, "}");
+                        break;
+
+                    case MemberKind.Scalar when member.IsNullableValue:
+                        AppendLine(sb, indent, $"if ({valueAccess}.HasValue)");
+                        AppendLine(sb, indent, "{");
+                        AppendLine(sb, indent, $"    node[\"{keyLiteral}\"] = {valueAccess}.Value;");
+                        AppendLine(sb, indent, "}");
+                        break;
+
+                    case MemberKind.Scalar when member.ClrType == "string" && member.IsNullableReference:
+                        AppendLine(sb, indent, $"if ({valueAccess} is not null)");
+                        AppendLine(sb, indent, "{");
+                        AppendLine(sb, indent, $"    node[\"{keyLiteral}\"] = {valueAccess};");
+                        AppendLine(sb, indent, "}");
+                        break;
+
+                    case MemberKind.Scalar when member.ClrType == "float":
+                        AppendLine(sb, indent, $"node[\"{keyLiteral}\"] = (double){valueAccess};");
+                        break;
+
+                    case MemberKind.Scalar:
+                        AppendLine(sb, indent, $"node[\"{keyLiteral}\"] = {valueAccess};");
+                        break;
+
+                    case MemberKind.DateTime when member.IsNullableValue:
+                        AppendLine(sb, indent, $"if ({valueAccess}.HasValue)");
+                        AppendLine(sb, indent, "{");
+                        AppendLine(sb, indent, $"    node[\"{keyLiteral}\"] = {valueAccess}.Value;");
+                        AppendLine(sb, indent, "}");
+                        break;
+
+                    case MemberKind.DateTime:
+                        AppendLine(sb, indent, $"node[\"{keyLiteral}\"] = {valueAccess};");
+                        break;
+
+                    case MemberKind.Enum:
+                        {
+                            var helper = enumHelpers[member.ClrType];
+                            if (member.IsNullableValue)
+                            {
+                                AppendLine(sb, indent, $"if ({valueAccess}.HasValue)");
+                                AppendLine(sb, indent, "{");
+                                AppendLine(sb, indent, $"    node[\"{keyLiteral}\"] = FormatEnum_{helper.Id}({valueAccess}.Value);");
+                                AppendLine(sb, indent, "}");
+                            }
+                            else
+                            {
+                                AppendLine(sb, indent, $"node[\"{keyLiteral}\"] = FormatEnum_{helper.Id}({valueAccess});");
+                            }
+                            break;
+                        }
+
+                    case MemberKind.NestedObject:
+                        {
+                            string companion = EscapeTypeReference(member.CompanionFqn);
+                            if (member.IsNullableValue)
+                            {
+                                AppendLine(sb, indent, $"if ({valueAccess}.HasValue)");
+                                AppendLine(sb, indent, "{");
+                                AppendLine(sb, indent, $"    {companion}.Write(node[\"{keyLiteral}\"], {valueAccess}.Value);");
+                                AppendLine(sb, indent, "}");
+                            }
+                            else if (!member.IsNestedValueType && member.IsNullableReference)
+                            {
+                                AppendLine(sb, indent, $"if ({valueAccess} is not null)");
+                                AppendLine(sb, indent, "{");
+                                AppendLine(sb, indent, $"    {companion}.Write(node[\"{keyLiteral}\"], {valueAccess});");
+                                AppendLine(sb, indent, "}");
+                            }
+                            else
+                            {
+                                AppendLine(sb, indent, $"{companion}.Write(node[\"{keyLiteral}\"], {valueAccess});");
+                            }
+                            break;
+                        }
+                }
+                return;
+            }
+
+            string innerIndent = member.IsNullableReference ? indent + "    " : indent;
+            if (member.IsNullableReference)
+            {
+                AppendLine(sb, indent, $"if ({valueAccess} is not null)");
+                AppendLine(sb, indent, "{");
+            }
 
             switch (member.Kind)
             {
-                case MemberKind.Scalar when member.IsNullableValue && member.ClrType == "float":
-                    AppendLine(sb, indent, $"if ({valueAccess}.HasValue)");
-                    AppendLine(sb, indent, "{");
-                    AppendLine(sb, indent, $"    node[\"{keyLiteral}\"] = (double){valueAccess}.Value;");
-                    AppendLine(sb, indent, "}");
-                    break;
-
-                case MemberKind.Scalar when member.IsNullableValue:
-                    AppendLine(sb, indent, $"if ({valueAccess}.HasValue)");
-                    AppendLine(sb, indent, "{");
-                    AppendLine(sb, indent, $"    node[\"{keyLiteral}\"] = {valueAccess}.Value;");
-                    AppendLine(sb, indent, "}");
-                    break;
-
-                case MemberKind.Scalar when member.ClrType == "string" && member.IsNullableReference:
-                    AppendLine(sb, indent, $"if ({valueAccess} is not null)");
-                    AppendLine(sb, indent, "{");
-                    AppendLine(sb, indent, $"    node[\"{keyLiteral}\"] = {valueAccess};");
-                    AppendLine(sb, indent, "}");
-                    break;
-
-                case MemberKind.Scalar when member.ClrType == "float":
-                    AppendLine(sb, indent, $"node[\"{keyLiteral}\"] = (double){valueAccess};");
-                    break;
-
-                case MemberKind.Scalar:
-                    AppendLine(sb, indent, $"node[\"{keyLiteral}\"] = {valueAccess};");
-                    break;
-
-                case MemberKind.DateTime when member.IsNullableValue:
-                    AppendLine(sb, indent, $"if ({valueAccess}.HasValue)");
-                    AppendLine(sb, indent, "{");
-                    AppendLine(sb, indent, $"    node[\"{keyLiteral}\"] = {valueAccess}.Value;");
-                    AppendLine(sb, indent, "}");
-                    break;
-
-                case MemberKind.DateTime:
-                    AppendLine(sb, indent, $"node[\"{keyLiteral}\"] = {valueAccess};");
+                case MemberKind.Scalar or MemberKind.DateTime:
+                    if (member.Collection == CollectionKind.Array)
+                    {
+                        AppendLine(sb, innerIndent, $"node[\"{keyLiteral}\"].SetArray({valueAccess});");
+                    }
+                    else if (member.Collection == CollectionKind.List)
+                    {
+                        AppendLine(sb, innerIndent, $"node[\"{keyLiteral}\"].SetArray(global::System.Runtime.InteropServices.CollectionsMarshal.AsSpan({valueAccess}));");
+                    }
+                    else
+                    {
+                        AppendLine(sb, innerIndent, "{");
+                        AppendLine(sb, innerIndent, $"    var __arr = {valueAccess} as {clrType}[];");
+                        AppendLine(sb, innerIndent, "    if (__arr is not null)");
+                        AppendLine(sb, innerIndent, "    {");
+                        AppendLine(sb, innerIndent, $"        node[\"{keyLiteral}\"].SetArray(__arr);");
+                        AppendLine(sb, innerIndent, "    }");
+                        AppendLine(sb, innerIndent, $"    else if ({valueAccess} is global::System.Collections.Generic.List<{clrType}> __list)");
+                        AppendLine(sb, innerIndent, "    {");
+                        AppendLine(sb, innerIndent, $"        node[\"{keyLiteral}\"].SetArray(global::System.Runtime.InteropServices.CollectionsMarshal.AsSpan(__list));");
+                        AppendLine(sb, innerIndent, "    }");
+                        AppendLine(sb, innerIndent, "    else");
+                        AppendLine(sb, innerIndent, "    {");
+                        AppendLine(sb, innerIndent, $"        __arr = new {clrType}[{valueAccess}.Count];");
+                        AppendLine(sb, innerIndent, "        int __idx = 0;");
+                        AppendLine(sb, innerIndent, $"        foreach (var __item in {valueAccess})");
+                        AppendLine(sb, innerIndent, "        {");
+                        AppendLine(sb, innerIndent, "            __arr[__idx++] = __item;");
+                        AppendLine(sb, innerIndent, "        }");
+                        AppendLine(sb, innerIndent, $"        node[\"{keyLiteral}\"].SetArray(__arr);");
+                        AppendLine(sb, innerIndent, "    }");
+                        AppendLine(sb, innerIndent, "}");
+                    }
                     break;
 
                 case MemberKind.Enum:
                     {
                         var helper = enumHelpers[member.ClrType];
-                        if (member.IsNullableValue)
+                        AppendLine(sb, innerIndent, "{");
+                        if (member.Collection is CollectionKind.Array or CollectionKind.List)
                         {
-                            AppendLine(sb, indent, $"if ({valueAccess}.HasValue)");
-                            AppendLine(sb, indent, "{");
-                            AppendLine(sb, indent, $"    node[\"{keyLiteral}\"] = FormatEnum_{helper.Id}({valueAccess}.Value);");
-                            AppendLine(sb, indent, "}");
+                            string countExpr = member.Collection == CollectionKind.Array ? $"{valueAccess}.Length" : $"{valueAccess}.Count";
+                            AppendLine(sb, innerIndent, $"    var __strArr = new string[{countExpr}];");
+                            AppendLine(sb, innerIndent, $"    for (int i = 0; i < {countExpr}; i++)");
+                            AppendLine(sb, innerIndent, "    {");
+                            AppendLine(sb, innerIndent, $"        __strArr[i] = FormatEnum_{helper.Id}({valueAccess}[i]);");
+                            AppendLine(sb, innerIndent, "    }");
                         }
                         else
                         {
-                            AppendLine(sb, indent, $"node[\"{keyLiteral}\"] = FormatEnum_{helper.Id}({valueAccess});");
+                            AppendLine(sb, innerIndent, $"    var __strArr = new string[{valueAccess}.Count];");
+                            AppendLine(sb, innerIndent, "    int __idx = 0;");
+                            AppendLine(sb, innerIndent, $"    foreach (var __item in {valueAccess})");
+                            AppendLine(sb, innerIndent, "    {");
+                            AppendLine(sb, innerIndent, $"        __strArr[__idx++] = FormatEnum_{helper.Id}(__item);");
+                            AppendLine(sb, innerIndent, "    }");
                         }
-                        break;
-                    }
-
-                case MemberKind.ScalarArray or MemberKind.DateTimeArray:
-                    if (member.IsNullableReference)
-                    {
-                        AppendLine(sb, indent, $"if ({valueAccess} is not null)");
-                        AppendLine(sb, indent, "{");
-                        AppendLine(sb, indent, $"    node[\"{keyLiteral}\"].SetArray({valueAccess});");
-                        AppendLine(sb, indent, "}");
-                    }
-                    else
-                    {
-                        AppendLine(sb, indent, $"node[\"{keyLiteral}\"].SetArray({valueAccess});");
-                    }
-                    break;
-
-                case MemberKind.ScalarList or MemberKind.DateTimeList:
-                    if (member.IsNullableReference)
-                    {
-                        AppendLine(sb, indent, $"if ({valueAccess} is not null)");
-                        AppendLine(sb, indent, "{");
-                        AppendLine(sb, indent, $"    node[\"{keyLiteral}\"].SetArray(global::System.Runtime.InteropServices.CollectionsMarshal.AsSpan({valueAccess}));");
-                        AppendLine(sb, indent, "}");
-                    }
-                    else
-                    {
-                        AppendLine(sb, indent, $"node[\"{keyLiteral}\"].SetArray(global::System.Runtime.InteropServices.CollectionsMarshal.AsSpan({valueAccess}));");
-                    }
-                    break;
-
-                case MemberKind.EnumArray:
-                    {
-                        var helper = enumHelpers[member.ClrType];
-                        string innerIndent = member.IsNullableReference ? indent + "    " : indent;
-                        if (member.IsNullableReference)
-                        {
-                            AppendLine(sb, indent, $"if ({valueAccess} is not null)");
-                            AppendLine(sb, indent, "{");
-                        }
-                        AppendLine(sb, innerIndent, "{");
-                        AppendLine(sb, innerIndent, $"    var __strArr = new string[{valueAccess}.Length];");
-                        AppendLine(sb, innerIndent, $"    for (int i = 0; i < {valueAccess}.Length; i++)");
-                        AppendLine(sb, innerIndent, "    {");
-                        AppendLine(sb, innerIndent, $"        __strArr[i] = FormatEnum_{helper.Id}({valueAccess}[i]);");
-                        AppendLine(sb, innerIndent, "    }");
                         AppendLine(sb, innerIndent, $"    node[\"{keyLiteral}\"].SetArray(__strArr);");
                         AppendLine(sb, innerIndent, "}");
-                        if (member.IsNullableReference)
-                        {
-                            AppendLine(sb, indent, "}");
-                        }
-                        break;
-                    }
-
-                case MemberKind.EnumList:
-                    {
-                        var helper = enumHelpers[member.ClrType];
-                        string innerIndent = member.IsNullableReference ? indent + "    " : indent;
-                        if (member.IsNullableReference)
-                        {
-                            AppendLine(sb, indent, $"if ({valueAccess} is not null)");
-                            AppendLine(sb, indent, "{");
-                        }
-                        AppendLine(sb, innerIndent, "{");
-                        AppendLine(sb, innerIndent, $"    var __strArr = new string[{valueAccess}.Count];");
-                        AppendLine(sb, innerIndent, $"    for (int i = 0; i < {valueAccess}.Count; i++)");
-                        AppendLine(sb, innerIndent, "    {");
-                        AppendLine(sb, innerIndent, $"        __strArr[i] = FormatEnum_{helper.Id}({valueAccess}[i]);");
-                        AppendLine(sb, innerIndent, "    }");
-                        AppendLine(sb, innerIndent, $"    node[\"{keyLiteral}\"].SetArray(__strArr);");
-                        AppendLine(sb, innerIndent, "}");
-                        if (member.IsNullableReference)
-                        {
-                            AppendLine(sb, indent, "}");
-                        }
                         break;
                     }
 
                 case MemberKind.NestedObject:
                     {
                         string companion = EscapeTypeReference(member.CompanionFqn);
-                        if (member.IsNullableValue)
-                        {
-                            AppendLine(sb, indent, $"if ({valueAccess}.HasValue)");
-                            AppendLine(sb, indent, "{");
-                            AppendLine(sb, indent, $"    {companion}.Write(node[\"{keyLiteral}\"], {valueAccess}.Value);");
-                            AppendLine(sb, indent, "}");
-                        }
-                        else if (!member.IsNestedValueType && member.IsNullableReference)
-                        {
-                            AppendLine(sb, indent, $"if ({valueAccess} is not null)");
-                            AppendLine(sb, indent, "{");
-                            AppendLine(sb, indent, $"    {companion}.Write(node[\"{keyLiteral}\"], {valueAccess});");
-                            AppendLine(sb, indent, "}");
-                        }
-                        else
-                        {
-                            AppendLine(sb, indent, $"{companion}.Write(node[\"{keyLiteral}\"], {valueAccess});");
-                        }
-                        break;
-                    }
-
-                case MemberKind.NestedArray:
-                    {
-                        string companion = EscapeTypeReference(member.CompanionFqn);
-                        string innerIndent = member.IsNullableReference ? indent + "    " : indent;
-                        if (member.IsNullableReference)
-                        {
-                            AppendLine(sb, indent, $"if ({valueAccess} is not null)");
-                            AppendLine(sb, indent, "{");
-                        }
                         AppendLine(sb, innerIndent, "{");
                         AppendLine(sb, innerIndent, $"    var __container = node[\"{keyLiteral}\"];");
-                        AppendLine(sb, innerIndent, $"    for (int i = 0; i < {valueAccess}.Length; i++)");
-                        AppendLine(sb, innerIndent, "    {");
-                        if (!member.IsNestedValueType)
+                        if (member.Collection is CollectionKind.Array or CollectionKind.List)
                         {
-                            AppendLine(sb, innerIndent, $"        var __item = {valueAccess}[i];");
-                            AppendLine(sb, innerIndent, "        if (__item is null) { continue; }");
-                            AppendLine(sb, innerIndent, "        var __elem = __container.AppendTable();");
-                            AppendLine(sb, innerIndent, $"        {companion}.Write(__elem, __item);");
+                            string countExpr = member.Collection == CollectionKind.Array ? $"{valueAccess}.Length" : $"{valueAccess}.Count";
+                            AppendLine(sb, innerIndent, $"    for (int i = 0; i < {countExpr}; i++)");
+                            AppendLine(sb, innerIndent, "    {");
+                            if (!member.IsNestedValueType)
+                            {
+                                AppendLine(sb, innerIndent, $"        var __item = {valueAccess}[i];");
+                                AppendLine(sb, innerIndent, "        if (__item is null) { continue; }");
+                                AppendLine(sb, innerIndent, "        var __elem = __container.AppendTable();");
+                                AppendLine(sb, innerIndent, $"        {companion}.Write(__elem, __item);");
+                            }
+                            else
+                            {
+                                AppendLine(sb, innerIndent, "        var __elem = __container.AppendTable();");
+                                AppendLine(sb, innerIndent, $"        {companion}.Write(__elem, {valueAccess}[i]);");
+                            }
+                            AppendLine(sb, innerIndent, "    }");
                         }
                         else
                         {
+                            AppendLine(sb, innerIndent, $"    foreach (var __item in {valueAccess})");
+                            AppendLine(sb, innerIndent, "    {");
+                            if (!member.IsNestedValueType)
+                            {
+                                AppendLine(sb, innerIndent, "        if (__item is null) { continue; }");
+                            }
                             AppendLine(sb, innerIndent, "        var __elem = __container.AppendTable();");
-                            AppendLine(sb, innerIndent, $"        {companion}.Write(__elem, {valueAccess}[i]);");
+                            AppendLine(sb, innerIndent, $"        {companion}.Write(__elem, __item);");
+                            AppendLine(sb, innerIndent, "    }");
                         }
-                        AppendLine(sb, innerIndent, "    }");
                         AppendLine(sb, innerIndent, "}");
-                        if (member.IsNullableReference)
-                        {
-                            AppendLine(sb, indent, "}");
-                        }
                         break;
                     }
+            }
 
-                case MemberKind.NestedList:
-                    {
-                        string companion = EscapeTypeReference(member.CompanionFqn);
-                        string innerIndent = member.IsNullableReference ? indent + "    " : indent;
-                        if (member.IsNullableReference)
-                        {
-                            AppendLine(sb, indent, $"if ({valueAccess} is not null)");
-                            AppendLine(sb, indent, "{");
-                        }
-                        AppendLine(sb, innerIndent, "{");
-                        AppendLine(sb, innerIndent, $"    var __container = node[\"{keyLiteral}\"];");
-                        AppendLine(sb, innerIndent, $"    for (int i = 0; i < {valueAccess}.Count; i++)");
-                        AppendLine(sb, innerIndent, "    {");
-                        if (!member.IsNestedValueType)
-                        {
-                            AppendLine(sb, innerIndent, $"        var __item = {valueAccess}[i];");
-                            AppendLine(sb, innerIndent, "        if (__item is null) { continue; }");
-                            AppendLine(sb, innerIndent, "        var __elem = __container.AppendTable();");
-                            AppendLine(sb, innerIndent, $"        {companion}.Write(__elem, __item);");
-                        }
-                        else
-                        {
-                            AppendLine(sb, innerIndent, "        var __elem = __container.AppendTable();");
-                            AppendLine(sb, innerIndent, $"        {companion}.Write(__elem, {valueAccess}[i]);");
-                        }
-                        AppendLine(sb, innerIndent, "    }");
-                        AppendLine(sb, innerIndent, "}");
-                        if (member.IsNullableReference)
-                        {
-                            AppendLine(sb, indent, "}");
-                        }
-                        break;
-                    }
+            if (member.IsNullableReference)
+            {
+                AppendLine(sb, indent, "}");
             }
         }
 

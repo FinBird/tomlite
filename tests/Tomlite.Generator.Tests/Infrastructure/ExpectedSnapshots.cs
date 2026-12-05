@@ -21,7 +21,8 @@ internal static class ExpectedSnapshots
             /// "{TypeName}Tomlite" companion with Read/Write methods is generated into the
             /// type's namespace. Supported member types: bool, int, long, float, double,
             /// string, TOML/BCL date-time types, enums, nullable value types, nested
-            /// [TomlSerializable] types, and their 1D arrays or List&lt;T&gt;.
+            /// [TomlSerializable] types, and their 1D arrays, List&lt;T&gt;,
+            /// IReadOnlyList&lt;T&gt;, or IReadOnlyCollection&lt;T&gt;.
             /// Other public instance properties produce diagnostic TOML0001 and are
             /// excluded unless marked [TomlIgnore]; unsupported type shapes produce
             /// TOML0002 and are skipped.

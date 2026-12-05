@@ -211,20 +211,65 @@ public sealed class GeneratorDiagnosticsTests
     }
 
     [Fact]
-    public void AbstractAndRequiredTypesAreSkipped()
+    public void AbstractAndUnmappedRequiredTypesAreSkippedWhileMappedRequiredSucceeds()
     {
         var result = GeneratorTestHarness.Run("""
             using Tomlite;
             [TomlSerializable] public abstract class AbstractConfig { public int X { get; set; } }
-            [TomlSerializable] public class RequiredProperty { public required int X { get; set; } }
+            [TomlSerializable] public class MappedRequiredProperty { public required int X { get; init; } }
+            [TomlSerializable] public class IgnoredRequiredProperty { [TomlIgnore] public required int X { get; set; } }
+            [TomlSerializable] public class UnsupportedRequiredProperty { public required System.Guid Id { get; set; } }
             public class BaseConfig { public required int Field; }
-            [TomlSerializable] public class InheritedRequired : BaseConfig { }
+            [TomlSerializable] public class InheritedRequiredField : BaseConfig { }
             """);
 
         var diagnostics = result.Diagnostics.Where(d => d.Id == "TOML0002").ToArray();
-        Assert.Equal(3, diagnostics.Length);
+        Assert.Equal(4, diagnostics.Length);
         Assert.Contains(diagnostics, d => d.GetMessage().Contains("abstract classes"));
-        Assert.Equal(2, diagnostics.Count(d => d.GetMessage().Contains("required members")));
+        Assert.Equal(3, diagnostics.Count(d => d.GetMessage().Contains("required members")));
+        Assert.DoesNotContain(result.Diagnostics, d => d.GetMessage().Contains("MappedRequiredProperty"));
+
+        var generated = GeneratorTestHarness.GeneratedTree(result, "MappedRequiredProperty.Tomlite.g.cs").GetText().ToString();
+        Assert.Contains("X = __init0", generated);
+    }
+
+    [Fact]
+    public void RecordClassAndRecordStructDoNotEmitEqualityContractWarning()
+    {
+        var result = GeneratorTestHarness.Run("""
+            using Tomlite;
+            [TomlSerializable]
+            public record class RecordConfig
+            {
+                public required string Name { get; init; }
+                public int Port { get; set; }
+            }
+
+            [TomlSerializable]
+            public readonly record struct RecordPoint(int X, int Y);
+            """);
+
+        Assert.Empty(result.Diagnostics);
+        var hints = GeneratorTestHarness.GeneratedHintNames(result).ToArray();
+        Assert.Contains(GeneratorTestHarness.CompanionHint("RecordConfig"), hints);
+        Assert.Contains(GeneratorTestHarness.CompanionHint("RecordPoint"), hints);
+    }
+
+    [Fact]
+    public void CSharp14FieldKeywordPropertyGeneratesCleanly()
+    {
+        var result = GeneratorTestHarness.Run("""
+            using Tomlite;
+            [TomlSerializable]
+            public sealed class CSharp14Config
+            {
+                public string Trimmed { get; set => field = value.Trim(); } = "";
+                public int Clamped { get; set => field = value < 0 ? 0 : value; }
+            }
+            """);
+
+        Assert.Empty(result.Diagnostics);
+        Assert.Contains(GeneratorTestHarness.CompanionHint("CSharp14Config"), GeneratorTestHarness.GeneratedHintNames(result));
     }
 
     [Fact]

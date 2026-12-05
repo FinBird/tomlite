@@ -6,7 +6,7 @@
 - **Standard Development**: `dotnet build` and `dotnet test` only require the .NET SDK and NuGet restore access for test/analyzer packages (the core `Tomlite` runtime library has zero third-party dependencies).
 - **NativeAOT Publishing**: Publishing `examples/Tomlite.AotSmoke` with `PublishAot=true` requires your platform's C++ native toolchain (e.g., Visual Studio / Build Tools "Desktop development with C++" workload + Windows SDK on Windows, or `clang` and `zlib1g-dev` on Linux).
 
-[Directory.Build.props](../Directory.Build.props) enables `LangVersion=latest`, `Nullable=enable`, `ImplicitUsings=enable`, `AnalysisLevel=latest-default`, and `EnforceCodeStyleInBuild=true`. [.editorconfig](../.editorconfig) and [.gitattributes](../.gitattributes) enforce code style and LF line endings.
+[Directory.Build.props](../Directory.Build.props) enables `LangVersion=latest`, `Nullable=enable`, `ImplicitUsings=enable`, `AnalysisLevel=latest-default`, `EnableNETAnalyzers=true`, and `EnforceCodeStyleInBuild=true`. [.editorconfig](../.editorconfig) and [.gitattributes](../.gitattributes) enforce code style, curated `CA*` analyzer checks (`CA1305` on `src/`, `CA1825`–`CA1866`, `CA2208`), and LF line endings.
 
 ## Default Workflow
 
@@ -61,6 +61,12 @@ try {
 }
 ```
 
+Optional local pre-commit hook (auto-formats staged `.cs` files via [.githooks/pre-commit](../.githooks/pre-commit)):
+
+```sh
+git config core.hooksPath .githooks
+```
+
 ## Packaging & Source Generator
 
 NuGet packaging is currently disabled (`IsPackable=false` in [Tomlite.csproj](../src/Tomlite/Tomlite.csproj)) while the pre-1.0 release focuses on source consumption.
@@ -76,5 +82,7 @@ The experimental [Tomlite.Generator](../src/Tomlite.Generator) project also has 
 
 The [Verify workflow](../.github/workflows/verify.yml) runs:
 
-1. `build-and-test` on `ubuntu-latest` and `windows-latest`: Release build (`-warnaserror`), `dotnet format --verify-no-changes`, xUnit tests, examples, and functional fuzz checks.
+1. `build-and-test` on `ubuntu-latest`, `windows-latest`, and `macos-latest`: Release build (`-warnaserror`), `dotnet format --verify-no-changes`, xUnit tests, benchmark project build (`-warnaserror`), transitive NuGet vulnerability check, examples, and functional fuzz checks.
 2. `aot-and-conformance` on `windows-latest`: NativeAOT smoke publish/run, official `toml-test` conformance (`1.1`, `1.0`, and `1.1 --public-cursor`), and a 60-second SharpFuzz smoke run.
+
+The [Auto Format workflow](../.github/workflows/auto-format.yml) also runs `dotnet format` on `main` pushes touching C# files and commits formatting fixes automatically when needed.

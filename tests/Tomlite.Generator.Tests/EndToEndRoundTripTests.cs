@@ -287,4 +287,85 @@ public sealed class EndToEndRoundTripTests
         using var badDoc = TomlDocument.Parse("service_name = \"svc\"\nDefaultLevel = \"not_a_level\"\n");
         Assert.Throws<TomlException>(() => AdvancedConfigTomlite.Read(badDoc.Root));
     }
+
+    [Fact]
+    public void RequiredMembersWithoutSetsRequiredMembersRoundTrip()
+    {
+        var original = new RequiredNoAttributeConfig
+        {
+            Id = "req-01",
+            Retries = 5,
+            Note = "ok",
+        };
+
+        using var document = TomlDocument.Create();
+        RequiredNoAttributeConfigTomlite.Write(document.Root, original);
+
+        using var parsed = TomlDocument.Parse(document.ToTomlString());
+        var roundTripped = RequiredNoAttributeConfigTomlite.Read(parsed.Root);
+
+        Assert.Equal("req-01", roundTripped.Id);
+        Assert.Equal(5, roundTripped.Retries);
+        Assert.Equal("ok", roundTripped.Note);
+    }
+
+    [Fact]
+    public void RecordsReadOnlyCollectionsAndCSharp14FieldKeywordRoundTrip()
+    {
+        var rec = new RecordServiceConfig
+        {
+            ServiceName = "alpha",
+            Port = 9090,
+            Tags = ["v1", "edge"],
+            Endpoints = [new EndpointSample { Host = "127.0.0.1", Port = 8080, MinLevel = LogLevel.Info }],
+        };
+
+        using var recDoc = TomlDocument.Create();
+        RecordServiceConfigTomlite.Write(recDoc.Root, rec);
+        using var recParsed = TomlDocument.Parse(recDoc.ToTomlString());
+        var recOut = RecordServiceConfigTomlite.Read(recParsed.Root);
+        Assert.Equal(rec.ServiceName, recOut.ServiceName);
+        Assert.Equal(rec.Port, recOut.Port);
+        Assert.Equal(["v1", "edge"], recOut.Tags);
+        var endpoint = Assert.Single(recOut.Endpoints);
+        Assert.Equal(8080, endpoint.Port);
+
+        var pt = new RecordPoint(-3, 42);
+        using var ptDoc = TomlDocument.Create();
+        RecordPointTomlite.Write(ptDoc.Root, pt);
+        using var ptParsed = TomlDocument.Parse(ptDoc.ToTomlString());
+        Assert.Equal(pt, RecordPointTomlite.Read(ptParsed.Root));
+
+        var cfg = new Net10ReadOnlyAndFieldConfig
+        {
+            NormalizedHost = "  API.Internal  ",
+            Ports = new CustomReadOnlyCollection<int>([80, 443]).Items,
+            Regions = new CustomReadOnlyCollection<string>(["us-east", "eu-west"]),
+            Levels = new List<LogLevel> { LogLevel.Info, LogLevel.Warn },
+            AuditLevels = new CustomReadOnlyCollection<LogLevel>([LogLevel.Error]),
+            PrimaryList = [new EndpointSample { Host = "10.0.0.1", Port = 7000, MinLevel = LogLevel.Debug }],
+            BackupCollection = new CustomReadOnlyCollection<EndpointSample>([new EndpointSample { Host = "10.0.0.2", Port = 7001, MinLevel = LogLevel.Error }]),
+        };
+
+        using var cfgDoc = TomlDocument.Create();
+        Net10ReadOnlyAndFieldConfigTomlite.Write(cfgDoc.Root, cfg);
+        using var cfgParsed = TomlDocument.Parse(cfgDoc.ToTomlString());
+        var cfgOut = Net10ReadOnlyAndFieldConfigTomlite.Read(cfgParsed.Root);
+
+        Assert.Equal("api.internal", cfgOut.NormalizedHost);
+        Assert.Equal([80, 443], cfgOut.Ports);
+        Assert.Equal(["us-east", "eu-west"], cfgOut.Regions);
+        Assert.Equal([LogLevel.Info, LogLevel.Warn], cfgOut.Levels);
+        Assert.Equal([LogLevel.Error], cfgOut.AuditLevels);
+        Assert.Equal(7000, Assert.Single(cfgOut.PrimaryList).Port);
+        Assert.Equal(7001, Assert.Single(cfgOut.BackupCollection).Port);
+    }
+
+    private sealed class CustomReadOnlyCollection<T>(T[] items) : IReadOnlyCollection<T>
+    {
+        public T[] Items => items;
+        public int Count => items.Length;
+        public IEnumerator<T> GetEnumerator() => ((IEnumerable<T>)items).GetEnumerator();
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+    }
 }

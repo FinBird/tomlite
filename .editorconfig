@@ -26,6 +26,21 @@ dotnet_naming_symbols.interfaces.applicable_kinds = interface
 dotnet_naming_style.interface_prefix.required_prefix = I
 dotnet_naming_style.interface_prefix.capitalization = pascal_case
 
+# Curated high-value .NET code analysis & style checks enforced in CI (-warnaserror)
+dotnet_diagnostic.CA1825.severity = warning
+dotnet_diagnostic.CA1826.severity = warning
+dotnet_diagnostic.CA1827.severity = warning
+dotnet_diagnostic.CA1829.severity = warning
+dotnet_diagnostic.CA1845.severity = warning
+dotnet_diagnostic.CA1846.severity = warning
+dotnet_diagnostic.CA1851.severity = warning
+dotnet_diagnostic.CA1860.severity = warning
+dotnet_diagnostic.CA1866.severity = warning
+dotnet_diagnostic.CA2208.severity = warning
+
+[src/**/*.cs]
+dotnet_diagnostic.CA1305.severity = warning
+
 [*.{csproj,props,slnx}]
 indent_size = 2
 

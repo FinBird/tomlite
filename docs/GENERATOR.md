@@ -58,15 +58,15 @@ public sealed class AppConfig
 | **Date / Time** | `DateOnly`, `TimeOnly`, `DateTime`, `DateTimeOffset`, `TomlLocalDate`, `TomlLocalTime`, `TomlLocalDateTime`, `TomlOffsetDateTime` | Missing maps to CLR default | Direct assignment |
 | **Enums** | Accessible non-nested enums | Static string `switch` (exact + case-insensitive fallback); throws `TomlException` on invalid value | Static `switch` expression (zero reflection / zero `Enum.ToString()` boxing) |
 | **Nullable Value Types** | `T?` for scalars, date/time types, enums, and `[TomlSerializable]` structs | Returns `null` when key is missing | Written only when `.HasValue` |
-| **Collections** | `T[]` and `List<T>` of scalars, date/time types, or enums | Returns empty array / list when missing; throws `TomlTypeMismatchException` if non-array | `SetArray(...)` (`CollectionsMarshal.AsSpan` for scalar/date `List<T>`) |
+| **Collections** | `T[]`, `List<T>`, `IReadOnlyList<T>`, and `IReadOnlyCollection<T>` of scalars, date/time types, or enums | Returns empty array (`T[]`) or `List<T>` when missing; throws `TomlTypeMismatchException` if non-array | `SetArray(...)` (`T[]` & `List<T>` use zero-copy spans; read-only interfaces fast-path `T[]` / `List<T>` then fallback copy) |
 | **Nested Objects** | Nested `[TomlSerializable]` classes & structs (multi-level) | Calls `{Nested}Tomlite.Read(childNode)` when `IsTable` | Calls `{Nested}Tomlite.Write(node["key"], value)` |
-| **Arrays of Tables** | `T[]` and `List<T>` of nested `[TomlSerializable]` types | Loops `[[...]]` elements calling `{Nested}Tomlite.Read(item)` | Appends each element via `AppendTable()` + `{Nested}Tomlite.Write(...)` |
-| **Modifiers & Attributes** | `public` / `internal` types, `init`-only setters, `[SetsRequiredMembers]` constructors + `required`, `[TomlPropertyName]`, `[TomlIgnore]` | Companion matches type visibility (`public` / `internal`); keyword identifiers escaped with `@` | Validates non-nullable references upfront before mutating `TomlNode` |
+| **Arrays of Tables** | `T[]`, `List<T>`, `IReadOnlyList<T>`, and `IReadOnlyCollection<T>` of nested `[TomlSerializable]` types | Loops `[[...]]` elements calling `{Nested}Tomlite.Read(item)` | Appends each element via `AppendTable()` + `{Nested}Tomlite.Write(...)` |
+| **Modifiers, C# 14 & Records** | `public` / `internal` types, `record class` / `record struct`, C# 14 `field`-backed properties, `init`-only setters, mapped `required` properties (with or without `[SetsRequiredMembers]`), `[TomlPropertyName]`, `[TomlIgnore]` | Companion matches type visibility (`public` / `internal`); keyword identifiers escaped with `@`; skips synthesized `EqualityContract` | Validates non-nullable references upfront before mutating `TomlNode` |
 
 ### Diagnostics
 
 - **`TOML0001` (Warning)**: Public instance property is excluded from generation (e.g., unsupported type, private setter, read-only property) unless marked `[TomlIgnore]`.
-- **`TOML0002` (Warning)**: Marked type shape is skipped without emitting broken code (generic, `static`, `abstract`, nested, `file`-local, missing accessible parameterless constructor, or `required` members without `[SetsRequiredMembers]`).
+- **`TOML0002` (Warning)**: Marked type shape is skipped without emitting broken code (generic, `static`, `abstract`, nested, `file`-local, missing accessible parameterless constructor, or unmapped `required` members/fields without `[SetsRequiredMembers]`).
 
 ## Extreme-Case Analysis: Hand-Written vs. `TomlCodec`/`ITomlCodable` vs. Source-Generated
 

@@ -15,6 +15,7 @@ The required .NET SDK version is specified in [global.json](../global.json). Cor
 | `BatchParseBenchmarks` | Sequential and `Parallel.For` throughput over 1,000 documents |
 | `BindingBenchmarks` | Extreme 60+ field nested config (`Small` ~3 KB / `Medium` ~15 KB / `Large` ~130 KB): hand-written `TomlNode` vs `TomlCodec`/`ITomlCodable` vs `Tomlite.Generator` |
 | `--retained-probe [N]` | Holds `N` parsed documents simultaneously and reports retained managed heap after full GC |
+| `--endurance` | Long-running memory, GC heap/fragmentation, and periodic parse-throughput endurance soak (`--minutes`, `--interval-seconds`, `--log`) |
 | `--count-loc [dir]` | Counts `.cs` files and lines of code (excluding blanks/comments) across Tomlite or an external directory |
 
 ## Pinned Third-Party Library Versions
@@ -47,6 +48,9 @@ dotnet run -c Release --project benchmarks/Tomlite.Benchmarks -- --job Dry --fil
 
 # Standalone probe: hold 32 parsed documents simultaneously and measure retained managed heap after full GC
 dotnet run -c Release --project benchmarks/Tomlite.Benchmarks -- --retained-probe 32
+
+# Long-running endurance soak (e.g. 2 hours, logging every 5 minutes)
+dotnet run -c Release --project benchmarks/Tomlite.Benchmarks -- --endurance --minutes 120 --interval-seconds 300 --log artifacts/endurance/soak-2h.log
 
 # Count C# source files and lines across Tomlite (or pass a directory path to inspect another repo)
 dotnet run -c Release --project benchmarks/Tomlite.Benchmarks -- --count-loc

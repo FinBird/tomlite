@@ -19,10 +19,9 @@
     <!-- Roslyn compiler-platform dependency: consumed at compile time by the
          generator itself and by the compiler that loads it; never flows into
          consumer projects (PrivateAssets=all keeps the dependency graph of any
-         project referencing the generator clean). 4.14.0 is the newest stable
-         4.x on nuget.org and matches the Roslyn shipped in the .NET 10 SDK,
-         so the analyzer loads in-proc without a version mismatch. -->
-    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.14.0" PrivateAssets="all" />
+         project referencing the generator clean). 5.0.0 targets the .NET 10 / C# 14
+         compiler platform and loads cleanly in-proc on .NET 10 SDKs. -->
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.0.0" PrivateAssets="all" />
   </ItemGroup>
 
   <ItemGroup>

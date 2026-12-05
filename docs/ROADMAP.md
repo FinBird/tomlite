@@ -10,16 +10,16 @@ The core library implements TOML 1.0/1.1 parsing, a unified `TomlNode` path curs
 
 The verification suite covers xUnit unit tests, deterministic functional fuzzing, coverage-guided SharpFuzz harness support, official `toml-test` decoder/encoder adapters, and a NativeAOT smoke application.
 
-`Tomlite.Generator` provides compile-time `[TomlSerializable]` companion generation (`Read`/`Write`) with zero reflection, supporting `public` and `internal` types, escaped C# keyword identifiers, `[TomlPropertyName]`, `[TomlIgnore]`, `init`-only and `[SetsRequiredMembers]` properties, all 8 TOML/BCL date-time types, reflection-free `enum` `switch` mapping, nullable value types, `List<T>`, nested `[TomlSerializable]` objects, and `[[array_of_tables]]` collections (`T[]` / `List<T>`), all verified by post-generation `CSharpCompilation` diagnostics. It remains an experimental standalone project (`IsPackable=false`) and is not bundled into the core library.
+`Tomlite.Generator` provides compile-time `[TomlSerializable]` companion generation (`Read`/`Write`) with zero reflection on `Microsoft.CodeAnalysis.CSharp` `5.0.0` (.NET 10 / C# 14), supporting `public` and `internal` types, `record class` / `record struct` (skipping synthesized `EqualityContract`), C# 14 `field`-backed properties, escaped C# keyword identifiers, `[TomlPropertyName]`, `[TomlIgnore]`, `init`-only and mapped `required` properties (with or without `[SetsRequiredMembers]`), all 8 TOML/BCL date-time types, reflection-free `enum` `switch` mapping, nullable value types, `T[]` / `List<T>` / `IReadOnlyList<T>` / `IReadOnlyCollection<T>`, nested `[TomlSerializable]` objects, and `[[array_of_tables]]` collections, all verified by post-generation `CSharpCompilation` diagnostics. It remains an experimental standalone project (`IsPackable=false`) and is not bundled into the core library.
 
 ## Milestones
 
 | Milestone | Goal | Exit Criteria |
 |---|---|---|
-| CI Verification | Cover cross-platform builds and Windows NativeAOT/conformance/SharpFuzz checks in a single workflow | Both `build-and-test` and `aot-and-conformance` jobs pass on clean GitHub runners with traceable logs |
-| Generator Reliability | Support rich real-world config shapes with zero reflection and verify generated code compilation | Internal types, keyword escaping, nested tables, arrays of tables, enums, dates, `init`/`[TomlPropertyName]`/`[TomlIgnore]`, and post-generation `CSharpCompilation` checks pass (achieved) |
-| Release Readiness | Keep package surface, documentation, examples, and benchmark suite clean and accurate | Public docs, OSS templates, source-reference config, and repository layout reviewed |
-| Long-Term Quality Evidence | Accumulate coverage-guided fuzzing corpus and establish reproducible performance baselines | 24–48h fuzzing campaign and multi-run benchmarks recorded with raw logs and environment metadata |
+| CI Verification | Cover cross-platform builds (Linux, Windows, macOS), format/analyzer gates, vulnerability checks, and Windows NativeAOT/conformance/SharpFuzz in CI | Both `build-and-test` (`ubuntu-latest`, `windows-latest`, `macos-latest`) and `aot-and-conformance` jobs pass on clean GitHub runners with traceable logs |
+| Generator Reliability | Align compile-time `[TomlSerializable]` generation with C# 14 / .NET 10 and verify generated code compilation | Roslyn `5.0.0`, `record class`/`record struct`, `field`-backed properties, mapped `required`, `IReadOnlyList<T>`/`IReadOnlyCollection<T>`, keyword escaping, nested tables, arrays of tables, enums, dates, and post-generation `CSharpCompilation` checks pass |
+| Release Readiness | Keep package surface, documentation, changelog, security/contribution guides, examples, and benchmark suite clean and accurate | Public docs, `CHANGELOG.md`, OSS templates, source-reference config, vulnerability checks, and repository layout reviewed |
+| Long-Term Quality Evidence | Accumulate coverage-guided fuzzing corpus, endurance soak memory/throughput logs, and reproducible performance baselines | Endurance memory/GC/throughput soak, 24–48h fuzzing campaign, and multi-run benchmarks recorded with raw logs and environment metadata |
 
 ## Future Direction
 

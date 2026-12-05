@@ -152,7 +152,7 @@ internal sealed class TomlValue
             case byte or sbyte or short or ushort or uint:
                 // Small integral types widen exactly to Int64 — same semantics as
                 // TomlValue.FromScalar's integer handling.
-                return From(Convert.ToInt64(value));
+                return From(Convert.ToInt64(value, System.Globalization.CultureInfo.InvariantCulture));
             case ulong ul:
                 if (ul > long.MaxValue)
                 {

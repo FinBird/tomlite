@@ -12,15 +12,16 @@ namespace Tomlite.Generator
         Scalar,
         DateTime,
         Enum,
-        ScalarArray,
-        ScalarList,
-        DateTimeArray,
-        DateTimeList,
-        EnumArray,
-        EnumList,
         NestedObject,
-        NestedArray,
-        NestedList,
+    }
+
+    internal enum CollectionKind
+    {
+        None,
+        Array,
+        List,
+        ReadOnlyList,
+        ReadOnlyCollection,
     }
 
     /// <summary>A supported public instance property.</summary>
@@ -29,6 +30,7 @@ namespace Tomlite.Generator
         string TomlKey,
         string ClrType,
         MemberKind Kind,
+        CollectionKind Collection,
         bool IsNullableValue,
         bool IsNullableReference,
         bool IsInitOnly,
@@ -107,8 +109,8 @@ namespace Tomlite.Generator
 
                 foreach (var property in current.GetMembers().OfType<IPropertySymbol>())
                 {
-                    // Static members and indexers are not per-instance data; silently out of scope.
-                    if (property.IsStatic || property.IsIndexer)
+                    // Static members, indexers, and compiler-synthesized properties (e.g. record EqualityContract) are out of scope.
+                    if (property.IsStatic || property.IsIndexer || property.IsImplicitlyDeclared)
                     {
                         continue;
                     }
@@ -201,7 +203,7 @@ namespace Tomlite.Generator
                 propType = nullableNamed.TypeArguments[0];
             }
 
-            // 1. Collections: 1D array T[] or System.Collections.Generic.List<T>
+            // 1. Collections: 1D array T[], List<T>, IReadOnlyList<T>, or IReadOnlyCollection<T>
             if (!isNullableValue && propType is IArrayTypeSymbol array)
             {
                 if (array.Rank != 1)
@@ -217,23 +219,23 @@ namespace Tomlite.Generator
                     isNullableReference,
                     isInitOnly,
                     array.ElementType,
-                    isList: false,
+                    CollectionKind.Array,
                     out member,
                     out excludeReason);
             }
 
             if (!isNullableValue
-                && propType is INamedTypeSymbol listNamed
-                && listNamed.TypeArguments.Length == 1
-                && IsGenericList(listNamed))
+                && propType is INamedTypeSymbol collectionNamed
+                && collectionNamed.TypeArguments.Length == 1
+                && TryGetCollectionKind(collectionNamed, out var collectionKind))
             {
                 return TryMapCollectionElement(
                     property.Name,
                     tomlKey,
                     isNullableReference,
                     isInitOnly,
-                    listNamed.TypeArguments[0],
-                    isList: true,
+                    collectionNamed.TypeArguments[0],
+                    collectionKind,
                     out member,
                     out excludeReason);
             }
@@ -246,6 +248,7 @@ namespace Tomlite.Generator
                     tomlKey,
                     ClrName(propType.SpecialType),
                     MemberKind.Scalar,
+                    CollectionKind.None,
                     isNullableValue,
                     isNullableReference,
                     isInitOnly,
@@ -263,6 +266,7 @@ namespace Tomlite.Generator
                     tomlKey,
                     dtClrType,
                     MemberKind.DateTime,
+                    CollectionKind.None,
                     isNullableValue,
                     false,
                     isInitOnly,
@@ -281,8 +285,7 @@ namespace Tomlite.Generator
                     isNullableValue,
                     isNullableReference: false,
                     isInitOnly,
-                    isCollection: false,
-                    isList: false,
+                    CollectionKind.None,
                     enumNamed,
                     out member,
                     out excludeReason);
@@ -302,6 +305,7 @@ namespace Tomlite.Generator
                     tomlKey,
                     "global::" + MetadataNameOf(nestedNamed),
                     MemberKind.NestedObject,
+                    CollectionKind.None,
                     isNullableValue,
                     isNullableReference,
                     isInitOnly,
@@ -323,7 +327,7 @@ namespace Tomlite.Generator
             bool isNullableReference,
             bool isInitOnly,
             ITypeSymbol elementType,
-            bool isList,
+            CollectionKind collection,
             out MemberModel? member,
             out string? excludeReason)
         {
@@ -333,7 +337,8 @@ namespace Tomlite.Generator
                     propName,
                     tomlKey,
                     ClrName(elementType.SpecialType),
-                    isList ? MemberKind.ScalarList : MemberKind.ScalarArray,
+                    MemberKind.Scalar,
+                    collection,
                     false,
                     isNullableReference,
                     isInitOnly,
@@ -350,7 +355,8 @@ namespace Tomlite.Generator
                     propName,
                     tomlKey,
                     dtClrType,
-                    isList ? MemberKind.DateTimeList : MemberKind.DateTimeArray,
+                    MemberKind.DateTime,
+                    collection,
                     false,
                     isNullableReference,
                     isInitOnly,
@@ -369,8 +375,7 @@ namespace Tomlite.Generator
                     isNullableValue: false,
                     isNullableReference,
                     isInitOnly,
-                    isCollection: true,
-                    isList,
+                    collection,
                     enumNamed,
                     out member,
                     out excludeReason);
@@ -389,7 +394,8 @@ namespace Tomlite.Generator
                     propName,
                     tomlKey,
                     "global::" + MetadataNameOf(nestedNamed),
-                    isList ? MemberKind.NestedList : MemberKind.NestedArray,
+                    MemberKind.NestedObject,
+                    collection,
                     false,
                     isNullableReference,
                     isInitOnly,
@@ -401,7 +407,13 @@ namespace Tomlite.Generator
             }
 
             member = null;
-            excludeReason = isList ? "List<T> element type is not supported" : "array type is not supported";
+            excludeReason = collection switch
+            {
+                CollectionKind.List => "List<T> element type is not supported",
+                CollectionKind.ReadOnlyList => "IReadOnlyList<T> element type is not supported",
+                CollectionKind.ReadOnlyCollection => "IReadOnlyCollection<T> element type is not supported",
+                _ => "array type is not supported",
+            };
             return false;
         }
 
@@ -411,8 +423,7 @@ namespace Tomlite.Generator
             bool isNullableValue,
             bool isNullableReference,
             bool isInitOnly,
-            bool isCollection,
-            bool isList,
+            CollectionKind collection,
             INamedTypeSymbol enumType,
             out MemberModel? member,
             out string? excludeReason)
@@ -437,15 +448,12 @@ namespace Tomlite.Generator
                 return false;
             }
 
-            var kind = !isCollection
-                ? MemberKind.Enum
-                : (isList ? MemberKind.EnumList : MemberKind.EnumArray);
-
             member = new MemberModel(
                 propName,
                 tomlKey,
                 "global::" + MetadataNameOf(enumType),
-                kind,
+                MemberKind.Enum,
+                collection,
                 isNullableValue,
                 isNullableReference,
                 isInitOnly,
@@ -456,12 +464,30 @@ namespace Tomlite.Generator
             return true;
         }
 
-        private static bool IsGenericList(INamedTypeSymbol named)
-            => named.Name == "List"
-                && named.ContainingNamespace is { Name: "Generic" } ns1
+        private static bool TryGetCollectionKind(INamedTypeSymbol named, out CollectionKind kind)
+        {
+            if (named.ContainingNamespace is { Name: "Generic" } ns1
                 && ns1.ContainingNamespace is { Name: "Collections" } ns2
                 && ns2.ContainingNamespace is { Name: "System" } ns3
-                && ns3.ContainingNamespace.IsGlobalNamespace;
+                && ns3.ContainingNamespace.IsGlobalNamespace)
+            {
+                switch (named.Name)
+                {
+                    case "List":
+                        kind = CollectionKind.List;
+                        return true;
+                    case "IReadOnlyList":
+                        kind = CollectionKind.ReadOnlyList;
+                        return true;
+                    case "IReadOnlyCollection":
+                        kind = CollectionKind.ReadOnlyCollection;
+                        return true;
+                }
+            }
+
+            kind = CollectionKind.None;
+            return false;
+        }
 
         private static bool TryGetDateTimeClrType(ITypeSymbol symbol, out string clrType)
         {
@@ -578,7 +604,7 @@ namespace Tomlite.Generator
         /// Every shape that would make the companion uncompilable (or the Read contract
         /// unfulfillable) becomes a TOML0002 skip here instead of emitted broken source.
         /// </summary>
-        private static string? GetSkipReason(INamedTypeSymbol type)
+        private static string? GetSkipReason(INamedTypeSymbol type, HashSet<INamedTypeSymbol>? visited = null)
         {
             if (type.IsGenericType)
             {
@@ -614,9 +640,9 @@ namespace Tomlite.Generator
                 setsRequiredMembers = HasSetsRequiredMembersParameterlessConstructor(type);
             }
 
-            if (!setsRequiredMembers && HasAnyRequiredMembers(type))
+            if (!setsRequiredMembers && HasUnmappedRequiredMembers(type, visited))
             {
-                return "types with required members require a parameterless constructor marked [SetsRequiredMembers]";
+                return "types with unmapped required members require a parameterless constructor marked [SetsRequiredMembers]";
             }
             return null;
         }
@@ -651,24 +677,111 @@ namespace Tomlite.Generator
             return false;
         }
 
-        private static bool HasAnyRequiredMembers(INamedTypeSymbol type)
+        private static bool HasUnmappedRequiredMembers(INamedTypeSymbol type, HashSet<INamedTypeSymbol>? visited)
         {
+            visited ??= new HashSet<INamedTypeSymbol>(SymbolEqualityComparer.Default);
+            if (!visited.Add(type))
+            {
+                return false;
+            }
+
+            var seenPropertyNames = new HashSet<string>(StringComparer.Ordinal);
             for (INamedTypeSymbol? current = type;
                  current is not null && current.SpecialType != SpecialType.System_Object;
                  current = current.BaseType)
             {
                 foreach (var member in current.GetMembers())
                 {
-                    if (member is IPropertySymbol prop && prop.IsRequired)
-                    {
-                        return true;
-                    }
                     if (member is IFieldSymbol field && field.IsRequired)
                     {
                         return true;
                     }
+
+                    if (member is IPropertySymbol prop
+                        && !prop.IsStatic
+                        && !prop.IsIndexer
+                        && !prop.IsImplicitlyDeclared
+                        && seenPropertyNames.Add(prop.Name)
+                        && prop.IsRequired)
+                    {
+                        if (HasAttribute(prop, IgnoreAttributeFullName))
+                        {
+                            return true;
+                        }
+
+                        var getMethod = prop.GetMethod;
+                        var setMethod = prop.SetMethod;
+                        if (getMethod is null || getMethod.DeclaredAccessibility != Accessibility.Public
+                            || setMethod is null || setMethod.DeclaredAccessibility != Accessibility.Public)
+                        {
+                            return true;
+                        }
+
+                        _ = GetTomlKeyName(prop, out bool invalidKey);
+                        if (invalidKey || !CanMapRequiredPropertyType(prop.Type, visited))
+                        {
+                            return true;
+                        }
+                    }
+                }
+
+                if (current.TypeKind == TypeKind.Struct)
+                {
+                    break;
                 }
             }
+            return false;
+        }
+
+        private static bool CanMapRequiredPropertyType(ITypeSymbol propType, HashSet<INamedTypeSymbol> visited)
+        {
+            bool isNullableValue = false;
+            if (propType is INamedTypeSymbol nullableNamed
+                && nullableNamed.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T
+                && nullableNamed.TypeArguments.Length == 1)
+            {
+                isNullableValue = true;
+                propType = nullableNamed.TypeArguments[0];
+            }
+
+            if (!isNullableValue && propType is IArrayTypeSymbol array)
+            {
+                return array.Rank == 1 && CanMapCollectionElementType(array.ElementType, visited);
+            }
+
+            if (!isNullableValue
+                && propType is INamedTypeSymbol collectionNamed
+                && collectionNamed.TypeArguments.Length == 1
+                && TryGetCollectionKind(collectionNamed, out _))
+            {
+                return CanMapCollectionElementType(collectionNamed.TypeArguments[0], visited);
+            }
+
+            return CanMapSingleValueType(propType, visited);
+        }
+
+        private static bool CanMapCollectionElementType(ITypeSymbol elementType, HashSet<INamedTypeSymbol> visited)
+            => CanMapSingleValueType(elementType, visited);
+
+        private static bool CanMapSingleValueType(ITypeSymbol typeSymbol, HashSet<INamedTypeSymbol> visited)
+        {
+            if (IsSupportedScalar(typeSymbol.SpecialType) || TryGetDateTimeClrType(typeSymbol, out _))
+            {
+                return true;
+            }
+
+            if (typeSymbol is INamedTypeSymbol enumNamed && enumNamed.TypeKind == TypeKind.Enum)
+            {
+                return enumNamed.ContainingType is null
+                    && !enumNamed.IsFileLocal
+                    && enumNamed.GetMembers().OfType<IFieldSymbol>().Any(static f => f.IsConst && f.HasConstantValue);
+            }
+
+            if (typeSymbol is INamedTypeSymbol nestedNamed && HasAttribute(nestedNamed, AttributeFullName))
+            {
+                return GetSkipReason(nestedNamed, visited) is null;
+            }
+
             return false;
         }
 

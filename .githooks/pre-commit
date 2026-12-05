@@ -1,0 +1,48 @@
+#!/bin/sh
+set -eu
+
+staged_cs="$(git diff --cached --name-only --diff-filter=ACMR -- '*.cs')"
+if [ -z "$staged_cs" ] || ! command -v dotnet >/dev/null 2>&1; then
+  exit 0
+fi
+
+sln_files=""
+bench_files=""
+OLD_IFS="$IFS"
+IFS='
+'
+for f in $staged_cs; do
+  case "$f" in
+    benchmarks/*)
+      bench_files="$bench_files$f
+"
+      ;;
+    *)
+      sln_files="$sln_files$f
+"
+      ;;
+  esac
+done
+
+if [ -n "$sln_files" ]; then
+  set --
+  for f in $sln_files; do
+    [ -n "$f" ] && set -- "$@" "$f"
+  done
+  if [ "$#" -gt 0 ]; then
+    dotnet format tomlite.slnx --no-restore --include "$@"
+    git add -u -- "$@"
+  fi
+fi
+
+if [ -n "$bench_files" ]; then
+  set --
+  for f in $bench_files; do
+    [ -n "$f" ] && set -- "$@" "$f"
+  done
+  if [ "$#" -gt 0 ] && [ -f "benchmarks/Tomlite.Benchmarks/obj/project.assets.json" ]; then
+    dotnet format benchmarks/Tomlite.Benchmarks/Tomlite.Benchmarks.csproj --no-restore --include "$@"
+    git add -u -- "$@"
+  fi
+fi
+IFS="$OLD_IFS"

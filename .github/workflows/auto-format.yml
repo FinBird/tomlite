@@ -1,0 +1,53 @@
+name: Auto Format
+
+"on":
+  push:
+    branches: [main]
+    paths:
+      - '**.cs'
+      - '.editorconfig'
+      - 'Directory.Build.props'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+  DOTNET_NOLOGO: '1'
+
+jobs:
+  format:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          fetch-depth: 1
+
+      - name: Set up .NET SDK
+        uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f273f7fcc4a7b6c09 # v5
+        with:
+          global-json-file: global.json
+
+      - name: Build solution
+        run: dotnet build tomlite.slnx -c Release
+
+      - name: Run dotnet format
+        env:
+          Configuration: Release
+        run: dotnet format tomlite.slnx --no-restore --severity warn
+
+      - name: Commit formatting changes
+        run: |
+          if [ -n "$(git status --porcelain)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add -u
+            git commit -m "style: auto-format C# code"
+            git push
+          else
+            echo "Repository formatting is clean."
+          fi
