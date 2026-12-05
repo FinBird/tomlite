@@ -43,11 +43,13 @@ public class FileBoundaryRegressionTests
         try
         {
             Environment.CurrentDirectory = a;
+            // On macOS, setting CurrentDirectory canonicalizes /var -> /private/var; capture what LoadAsync resolves against.
+            string expectedPinned = Path.GetFullPath("config.toml");
             var loading = TomlDocument.LoadAsync("config.toml", new() { MaxFileSize = -1 });
             Environment.CurrentDirectory = b;
             using var doc = await loading;
             Assert.True(TomlFileBaselineStore.TryGet(doc, out var baseline));
-            Assert.Equal(first, baseline.Path);
+            Assert.Equal(expectedPinned, baseline.Path);
             doc["x"] = 99L;
             await doc.SaveAsync();
             Assert.Equal("x = 99", File.ReadLines(first).First());
