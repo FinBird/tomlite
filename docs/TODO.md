@@ -6,8 +6,9 @@ See [Roadmap](ROADMAP.md) for overall direction and [API Reference](API.md) for 
 
 ## GitHub CI First Run
 
-- [ ] Trigger the [Verify workflow](../.github/workflows/verify.yml) on GitHub and observe a clean runner pass.
-  Acceptance: both `build-and-test` (`ubuntu-latest` and `windows-latest`) and `aot-and-conformance` (`windows-latest`) succeed end-to-end, confirming SDK resolution, NativeAOT toolchain, pinned tool downloads/SHA-256 verification, official `toml-test` 1.0/1.1/public-cursor suites, and the 60s SharpFuzz smoke test. Preserve the CI run log.
+- [x] Trigger the [Verify workflow](../.github/workflows/verify.yml) on GitHub and observe a clean runner pass.
+  Acceptance: both `build-and-test` (`ubuntu-latest`, `windows-latest`, and `macos-latest`) and `aot-and-conformance` (`windows-latest`) succeed end-to-end, confirming SDK resolution, NativeAOT toolchain, pinned tool downloads/SHA-256 verification, official `toml-test` 1.0/1.1/public-cursor suites, and the 60s SharpFuzz smoke test. Preserve the CI run log.
+  Verified in [`Verify` run #47571067812](https://github.com/FinBird/tomlite/actions/runs/47571067812) and [`Auto Format` run #47571067946](https://github.com/FinBird/tomlite/actions/runs/47571067946).
 
 ## Long-Running Fuzzing & Formal Benchmarks
 
