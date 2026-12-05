@@ -1,0 +1,59 @@
+# Build and compilation outputs
+[Bb]in/
+[Oo]bj/
+[Aa]rtifacts/
+[Pp]ublish/
+native/
+TestResults/
+BenchmarkDotNet.Artifacts/
+*.nupkg
+*.snupkg
+*.trx
+*.nettrace
+
+# Python helper caches
+__pycache__/
+*.py[cod]
+
+# Benchmark measurements remain local; source code in benchmarks/ is tracked.
+/benchmarks/results/
+/benchmarks/reports/
+
+# Compiled binaries and debug symbols
+*.dll
+*.exe
+*.pdb
+*.lib
+*.obj
+*.so
+*.dylib
+*.a
+
+# IDE and tooling
+.vs/
+.idea/
+.vscode/
+.zcode/
+*.user
+*.userosscache
+*.sln.docstates
+*.suo
+
+# Temporary and log files
+.tmp/
+*.tmp
+*.log
+*.swp
+*~
+
+# Secrets, keys and local environment files
+*.env
+*.env.*
+*.pfx
+*.pem
+*.key
+*.token
+*.local.json
+
+# Local-only MSBuild props (untracked toolchain injection hooks, never distributed)
+*.Local.props

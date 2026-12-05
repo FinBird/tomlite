@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="414" viewBox="0 0 720 414" role="img" aria-label="Large-file parse and write benchmark comparison">
+  <rect x="0.5" y="0.5" width="719" height="413" rx="10" fill="#ffffff" stroke="#e2e8f0" />
+  <text x="24" y="34" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif" font-size="16" font-weight="700" fill="#0f172a">Large-File Parse &amp; Write — 16 MB Tables (median ms, lower is better)</text>
+  <text x="24" y="54" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif" font-size="12" fill="#64748b">Tomlet 6.2.0 took 5,371 ms (parse) / 5,062 ms (write) and is omitted from bar scale</text>
+
+  <!-- Section A: Parse -->
+  <text x="24" y="84" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif" font-size="13" font-weight="700" fill="#1e293b">Parse 16 MB Tables</text>
+
+  <text x="24" y="114" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif" font-size="13" font-weight="700" fill="#0f172a">Tomlite</text>
+  <rect x="180" y="99" width="83" height="20" rx="4" fill="#2563eb" />
+  <text x="273" y="114" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif" font-size="12.5" font-weight="700" fill="#1d4ed8">168.0 ms (2.74x faster than CsToml)</text>
+
+  <text x="24" y="144" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif" font-size="13" font-weight="500" fill="#334155">CsToml 1.8.6</text>
+  <rect x="180" y="129" width="228" height="20" rx="4" fill="#94a3b8" />
+  <text x="418" y="144" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif" font-size="12.5" fill="#475569">459.8 ms</text>
+
+  <text x="24" y="174" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif" font-size="13" font-weight="500" fill="#334155">Tomlyn 2.10.1</text>
+  <rect x="180" y="159" width="320" height="20" rx="4" fill="#cbd5e1" />
+  <text x="510" y="174" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif" font-size="12.5" fill="#475569">645.7 ms</text>
+
+  <line x1="24" y1="196" x2="696" y2="196" stroke="#e2e8f0" stroke-width="1" />
+
+  <!-- Section B: Serialize + Write -->
+  <text x="24" y="222" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif" font-size="13" font-weight="700" fill="#1e293b">Serialize + Write 16 MB Tables</text>
+
+  <text x="24" y="252" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif" font-size="13" font-weight="700" fill="#0f172a">Tomlite (Preserve)</text>
+  <rect x="180" y="237" width="31" height="20" rx="4" fill="#2563eb" />
+  <text x="221" y="252" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif" font-size="12.5" font-weight="700" fill="#1d4ed8">8.9 ms (10.2x faster than CsToml)</text>
+
+  <text x="24" y="282" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif" font-size="13" font-weight="700" fill="#0f172a">Tomlite (SaveAtomic)</text>
+  <rect x="180" y="267" width="64" height="20" rx="4" fill="#3b82f6" />
+  <text x="254" y="282" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif" font-size="12.5" font-weight="700" fill="#1d4ed8">18.2 ms (0 MB alloc, Flush(true))</text>
+
+  <text x="24" y="312" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif" font-size="13" font-weight="500" fill="#0f172a">Tomlite (Canonical)</text>
+  <rect x="180" y="297" width="149" height="20" rx="4" fill="#60a5fa" />
+  <text x="339" y="312" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif" font-size="12.5" fill="#1e40af">42.4 ms (full re-emit)</text>
+
+  <text x="24" y="342" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif" font-size="13" font-weight="500" fill="#334155">Tomlyn 2.10.1</text>
+  <rect x="180" y="327" width="200" height="20" rx="4" fill="#94a3b8" />
+  <text x="390" y="342" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif" font-size="12.5" fill="#475569">56.9 ms</text>
+
+  <text x="24" y="372" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif" font-size="13" font-weight="500" fill="#334155">CsToml 1.8.6</text>
+  <rect x="180" y="357" width="320" height="20" rx="4" fill="#cbd5e1" />
+  <text x="510" y="372" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif" font-size="12.5" fill="#475569">91.2 ms</text>
+</svg>

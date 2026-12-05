@@ -1,0 +1,38 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <RootNamespace>Tomlite.Generator.Tests</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.5">
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+      <PrivateAssets>all</PrivateAssets>
+    </PackageReference>
+    <!-- Same version the generator targets; lets the harness build
+         CSharpCompilation/CSharpGeneratorDriver in-process. -->
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.14.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/Tomlite/Tomlite.csproj" />
+
+    <!-- OutputItemType=Analyzer loads the generator into this project's own build:
+         the [TomlSerializable] sample types below get real build-time companions,
+         which the end-to-end tests then exercise at run time.
+         ReferenceOutputAssembly is deliberately left at its default (true) so the
+         tests can also construct the generator directly for the in-process driver
+         (snapshot + diagnostics) runs; the netstandard2.0 generator assembly is
+         consumable from net10.0. -->
+    <ProjectReference Include="../../src/Tomlite.Generator/Tomlite.Generator.csproj"
+                      OutputItemType="Analyzer" />
+  </ItemGroup>
+
+</Project>

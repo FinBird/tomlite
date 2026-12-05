@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Tomlite</RootNamespace>
+    <AssemblyName>Tomlite</AssemblyName>
+    <Version>0.1.0</Version>
+    <Authors>tomlite contributors</Authors>
+    <Company>tomlite contributors</Company>
+    <Copyright>Copyright (c) 2026 tomlite contributors</Copyright>
+    <Description>A modern, lightweight, dependency-free TOML 1.1 library for .NET NativeAOT with comment-preserving lossless editing.</Description>
+    <RepositoryUrl>https://github.com/FinBird/tomlite</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PublishRepositoryUrl>true</PublishRepositoryUrl>
+    <IsPackable>false</IsPackable>
+    <Deterministic>true</Deterministic>
+    <IsAotCompatible>true</IsAotCompatible>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+    <AllowUnsafeBlocks>false</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Tomlite.Tests" />
+    <InternalsVisibleTo Include="Tomlite.Benchmarks" />
+    <InternalsVisibleTo Include="Tomlite.TestDecoder" />
+    <InternalsVisibleTo Include="Tomlite.TestEncoder" />
+  </ItemGroup>
+
+  <!-- Local-only toolchain injection hook: untracked *.Local.props files grant
+       internals access to local-only projects (e.g. the benchmark harness).
+       Clean clones do not carry this file, so the shipped project never grants
+       internals to an assembly that is not part of the repository. -->
+  <Import Project="Tomlite.Local.props" Condition="Exists('$(MSBuildProjectDirectory)\Tomlite.Local.props')" />
+
+</Project>

@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <RootNamespace>Tomlite.Generator</RootNamespace>
+    <AssemblyName>Tomlite.Generator</AssemblyName>
+    <Version>0.1.0</Version>
+    <Description>Tomlite source generator: static, reflection-free TOML read/write companions for [TomlSerializable] types. Roslyn is a compile-time-only dependency; nothing from this project ships in the core Tomlite package.</Description>
+    <!-- netstandard2.0 + explicit usings keeps the analyzer load surface minimal. -->
+    <ImplicitUsings>disable</ImplicitUsings>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <!-- Enforces Roslyn analyzer rules, including diagnostic release tracking
+         (RS2000) and compiler-extension dependency checks (RS1038). -->
+    <EnforceExtendedAnalyzerRules>true</EnforceExtendedAnalyzerRules>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Roslyn compiler-platform dependency: consumed at compile time by the
+         generator itself and by the compiler that loads it; never flows into
+         consumer projects (PrivateAssets=all keeps the dependency graph of any
+         project referencing the generator clean). 4.14.0 is the newest stable
+         4.x on nuget.org and matches the Roslyn shipped in the .NET 10 SDK,
+         so the analyzer loads in-proc without a version mismatch. -->
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.14.0" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <AdditionalFiles Include="AnalyzerReleases.Shipped.md" />
+    <AdditionalFiles Include="AnalyzerReleases.Unshipped.md" />
+  </ItemGroup>
+
+</Project>

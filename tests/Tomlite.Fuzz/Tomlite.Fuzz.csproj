@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Tomlite.Fuzz</RootNamespace>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <!-- Only opt-in builds include the SharpFuzz instrumenter and native driver entry points. -->
+    <DefineConstants Condition="'$(EnableSharpFuzz)' == 'true'">$(DefineConstants);ENABLE_SHARPFUZZ</DefineConstants>
+    <!-- The perf probe allocates LOH-sized buffers per op (AST buffers for 100KB+ docs);
+         workstation GC pauses then dominate single-op timings. Server GC stabilizes the
+         MEASUREMENT ENVIRONMENT only — the library itself ships no GC configuration. -->
+    <ServerGarbageCollector>true</ServerGarbageCollector>
+    <ConcurrentGarbageCollector>true</ConcurrentGarbageCollector>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Tomlite\Tomlite.csproj" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(EnableSharpFuzz)' == 'true'">
+    <PackageReference Include="SharpFuzz" Version="2.2.0" />
+  </ItemGroup>
+
+</Project>

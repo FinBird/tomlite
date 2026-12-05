@@ -1,0 +1,155 @@
+name: Verify
+
+"on":
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+  DOTNET_NOLOGO: '1'
+
+jobs:
+  build-and-test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      - name: Set up .NET SDK
+        uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
+        with:
+          global-json-file: global.json
+
+      - name: Build
+        run: dotnet build -c Release -warnaserror
+
+      - name: Verify formatting and analyzer style
+        env:
+          Configuration: Release
+        run: dotnet format --no-restore --verify-no-changes --severity warn
+
+      - name: Run unit tests
+        run: dotnet test -c Release --no-build --no-restore
+
+      - name: Run examples
+        run: |
+          for example in Tomlite.QuickStart Tomlite.Editing Tomlite.FileEditing; do
+            dotnet run -c Release --no-build --project "examples/$example"
+          done
+
+      - name: Run functional fuzz checks
+        run: |
+          dotnet run -c Release --no-build --project tests/Tomlite.Fuzz -- --selftest 200000 24301
+          dotnet run -c Release --no-build --project tests/Tomlite.Fuzz -- --gentest 32 40503
+          dotnet run -c Release --no-build --project tests/Tomlite.Fuzz -- --modes
+
+  aot-and-conformance:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      - name: Set up .NET SDK
+        uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
+        with:
+          global-json-file: global.json
+
+      - name: Publish and run NativeAOT smoke
+        run: |
+          dotnet publish examples/Tomlite.AotSmoke -c Release -r win-x64 -o artifacts/verify/aot
+          smoke_out="$(./artifacts/verify/aot/Tomlite.AotSmoke.exe)"
+          printf '%s\n' "$smoke_out"
+          grep -q 'AOT SMOKE PASS' <<<"$smoke_out"
+
+      - name: Run official toml-test conformance
+        run: |
+          out="artifacts/official"
+          mkdir -p "$out/tools"
+          dotnet publish tests/Tomlite.TestDecoder -c Release -r win-x64 --self-contained false -o "$out/decoder"
+          dotnet publish tests/Tomlite.TestEncoder -c Release -r win-x64 --self-contained false -o "$out/encoder"
+
+          archive="$out/tools/toml-test.gz"
+          runner="$out/tools/toml-test.exe"
+          curl -fsSL 'https://github.com/toml-lang/toml-test/releases/download/v2.2.0/toml-test-v2.2.0-windows-amd64.exe.gz' -o "$archive"
+          echo "90a455788486e7e308e41ea4cb11b0136b71b6e74a1ae086d1aa92b20774cb7e  $archive" | sha256sum -c -
+          gzip -dc "$archive" > "$runner"
+
+          "$runner" test -toml=1.1 -decoder="$out/decoder/Tomlite.TestDecoder.exe" -encoder="$out/encoder/Tomlite.TestEncoder.exe"
+          "$runner" test -toml=1.0 -decoder="$out/decoder/Tomlite.TestDecoder.exe --toml-version=1.0" -encoder="$out/encoder/Tomlite.TestEncoder.exe"
+          "$runner" test -toml=1.1 -decoder="$out/decoder/Tomlite.TestDecoder.exe --public-cursor"
+
+      - name: SharpFuzz smoke test
+        run: |
+          set -o pipefail
+          dotnet_bin="$(dirname "$(command -v dotnet)")"
+          export DOTNET_ROOT="$dotnet_bin"
+          export DOTNET_ROOT_X64="$dotnet_bin"
+
+          run_dir="artifacts/fuzz/ci-run"
+          tools_dir="artifacts/fuzz/tools"
+          corpus_dir="artifacts/fuzz/corpus"
+          mkdir -p "$tools_dir" "$corpus_dir" "$run_dir/target" "$run_dir/crashes"
+
+          driver="$tools_dir/libfuzzer-dotnet-v2025.05.02.0904.exe"
+          curl -fsSL 'https://github.com/Metalnem/libfuzzer-dotnet/releases/download/v2025.05.02.0904/libfuzzer-dotnet-windows.exe' -o "$driver"
+          echo "17af5b3f6ff4d2c57b44b9a35c13051b570eb66f0557d00015df3832709050bf  $driver" | sha256sum -c -
+
+          cat <<'EOF' > "$corpus_dir/seed.toml"
+          title = "Tomlite"
+          escaped = "\t\n\u0041\x42\e"
+          literal = 'raw text'
+          values = [0, -1, +2, 1.5e2, true, false, 0xff, 0o7, 0b1]
+          date = 1979-05-27T07:32:00Z
+          inline = { a = 1, b = { c = 'value' } }
+          [owner]
+          name = "fuzz"
+          [[items]]
+          id = 1
+          EOF
+
+          dotnet publish tests/Tomlite.Fuzz/Tomlite.Fuzz.csproj \
+            --configuration Release --runtime win-x64 --self-contained false \
+            --artifacts-path "$run_dir/build" --output "$run_dir/target" \
+            --disable-build-servers -m:1 \
+            -p:EnableSharpFuzz=true -p:PublishReadyToRun=false -p:UseAppHost=true
+
+          "$run_dir/target/Tomlite.Fuzz.exe" --instrument
+
+          abs_corpus="$(cd "$corpus_dir" && pwd -W)"
+          abs_crashes="$(cd "$run_dir/crashes" && pwd -W)"
+          abs_driver="$(cd "$tools_dir" && pwd -W)/libfuzzer-dotnet-v2025.05.02.0904.exe"
+          log_file="$(cd "$run_dir" && pwd -W)/fuzz.log"
+
+          (
+            cd "$run_dir/target"
+            "$abs_driver" \
+              --target_path=Tomlite.Fuzz.exe --target_arg=--libfuzzer \
+              -max_total_time=60 -max_len=65536 -timeout=10 \
+              "-artifact_prefix=$abs_crashes/" -print_final_stats=1 "$abs_corpus" \
+              2>&1 | tee "$log_file"
+          )
+
+          grep -Eq 'stat::number_of_executed_units:\s*[1-9][0-9]+' "$run_dir/fuzz.log"
+          grep -Eq 'ft:\s*[1-9]' "$run_dir/fuzz.log"

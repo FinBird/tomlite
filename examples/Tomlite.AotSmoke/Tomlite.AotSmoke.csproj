@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Tomlite.AotSmoke</RootNamespace>
+    <Nullable>enable</Nullable>
+    <PublishAot>true</PublishAot>
+  </PropertyGroup>
+
+  <!-- Enforce compiler, trim and ILC warnings on every AOT publish, including
+       publishes that rely on the default PublishAot setting above. -->
+  <PropertyGroup Condition="'$(PublishAot)' == 'true'">
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Tomlite\Tomlite.csproj" />
+  </ItemGroup>
+
+</Project>

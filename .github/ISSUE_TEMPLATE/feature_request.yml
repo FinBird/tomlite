@@ -1,0 +1,19 @@
+name: Feature request
+description: Suggest an improvement or new capability for Tomlite
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem / Use case
+      description: What configuration or TOML workflow are you trying to solve?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed behavior
+      description: How should the API or behavior look? Please note any lossless preservation or NativeAOT constraints.
+    validations:
+      required: true

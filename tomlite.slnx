@@ -1,0 +1,19 @@
+<Solution>
+  <Folder Name="/examples/">
+    <Project Path="examples/Tomlite.AotSmoke/Tomlite.AotSmoke.csproj" />
+    <Project Path="examples/Tomlite.Editing/Tomlite.Editing.csproj" />
+    <Project Path="examples/Tomlite.FileEditing/Tomlite.FileEditing.csproj" />
+    <Project Path="examples/Tomlite.QuickStart/Tomlite.QuickStart.csproj" />
+  </Folder>
+  <Folder Name="/src/">
+    <Project Path="src/Tomlite/Tomlite.csproj" />
+    <Project Path="src/Tomlite.Generator/Tomlite.Generator.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Tomlite.Fuzz/Tomlite.Fuzz.csproj" />
+    <Project Path="tests/Tomlite.Generator.Tests/Tomlite.Generator.Tests.csproj" />
+    <Project Path="tests/Tomlite.TestDecoder/Tomlite.TestDecoder.csproj" />
+    <Project Path="tests/Tomlite.TestEncoder/Tomlite.TestEncoder.csproj" />
+    <Project Path="tests/Tomlite.Tests/Tomlite.Tests.csproj" />
+  </Folder>
+</Solution>

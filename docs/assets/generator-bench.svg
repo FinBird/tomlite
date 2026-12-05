@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="398" viewBox="0 0 720 398" role="img" aria-label="Typed Binding vs Hand-Written vs Source-Generated extreme config benchmark">
+  <rect x="0.5" y="0.5" width="719" height="397" rx="10" fill="#ffffff" stroke="#e2e8f0" />
+  <text x="24" y="34" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif" font-size="16" font-weight="700" fill="#0f172a">Extreme 60+ Field Config: Built-in Binding vs. Hand-Written vs. Generator</text>
+  <text x="24" y="54" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif" font-size="12" fill="#64748b">Intel Core i5-14600KF · 32 GB RAM · Windows 10 · .NET 10.0.15 · Lower is better</text>
+
+  <!-- Legend -->
+  <rect x="24" y="68" width="12" height="12" rx="2" fill="#2563eb" />
+  <text x="42" y="79" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif" font-size="12" font-weight="600" fill="#1d4ed8">Built-in ITomlCodable / TomlCodec</text>
+  <rect x="258" y="68" width="12" height="12" rx="2" fill="#94a3b8" />
+  <text x="276" y="79" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif" font-size="12" fill="#475569">Hand-Written (TomlNode)</text>
+  <rect x="448" y="68" width="12" height="12" rx="2" fill="#60a5fa" />
+  <text x="466" y="79" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif" font-size="12" fill="#1e40af">Source-Generated (0 boilerplate)</text>
+
+  <!-- Section A: Parse + Bind -->
+  <text x="24" y="106" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif" font-size="13" font-weight="700" fill="#1e293b">Parse + Bind — Large ~130 KB (500 endpoints, 100 workers)</text>
+
+  <text x="24" y="134" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif" font-size="12.5" font-weight="700" fill="#0f172a">TomlCodec / Codable</text>
+  <rect x="190" y="120" width="73" height="18" rx="4" fill="#2563eb" />
+  <text x="273" y="134" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif" font-size="12" font-weight="700" fill="#1d4ed8">0.99 ms / 1.63 MB (3.9x faster)</text>
+
+  <text x="24" y="162" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif" font-size="12.5" fill="#334155">Hand-Written</text>
+  <rect x="190" y="148" width="287" height="18" rx="4" fill="#94a3b8" />
+  <text x="487" y="162" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif" font-size="12" fill="#475569">3.86 ms / 2.92 MB</text>
+
+  <text x="24" y="190" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif" font-size="12.5" fill="#334155">Source-Generated</text>
+  <rect x="190" y="176" width="300" height="18" rx="4" fill="#60a5fa" />
+  <text x="500" y="190" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif" font-size="12" fill="#1e40af">4.03 ms / 2.92 MB</text>
+
+  <line x1="24" y1="208" x2="696" y2="208" stroke="#e2e8f0" stroke-width="1" />
+
+  <!-- Section B: Write + Preserve -->
+  <text x="24" y="232" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif" font-size="13" font-weight="700" fill="#1e293b">Write + Preserve Render — Medium ~15 KB (50 endpoints, 20 workers)</text>
+
+  <text x="24" y="260" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif" font-size="12.5" font-weight="700" fill="#0f172a">TomlCodec / Codable</text>
+  <rect x="190" y="246" width="14" height="18" rx="4" fill="#2563eb" />
+  <text x="214" y="260" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif" font-size="12" font-weight="700" fill="#1d4ed8">0.15 ms / 585 KB (20x faster, atomic TomlEdit)</text>
+
+  <text x="24" y="288" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif" font-size="12.5" fill="#334155">Hand-Written</text>
+  <rect x="190" y="274" width="291" height="18" rx="4" fill="#94a3b8" />
+  <text x="491" y="288" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif" font-size="12" fill="#475569">3.08 ms / 8.87 MB</text>
+
+  <text x="24" y="316" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif" font-size="12.5" fill="#334155">Source-Generated</text>
+  <rect x="190" y="302" width="300" height="18" rx="4" fill="#60a5fa" />
+  <text x="500" y="316" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif" font-size="12" fill="#1e40af">3.17 ms / 8.87 MB</text>
+
+  <line x1="24" y1="334" x2="696" y2="334" stroke="#e2e8f0" stroke-width="1" />
+
+  <!-- Footer summary -->
+  <text x="24" y="360" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif" font-size="12" fill="#334155">Large (~130 KB) Write+Preserve: TomlCodec/Codable 7.5 ms / 4.7 MB vs. Hand-Written/Generated 163.5–165.5 ms / 437.8 MB (21.7x faster, 93x less alloc).</text>
+  <text x="24" y="380" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif" font-size="12" fill="#475569">NativeAOT win-x64 footprint (9 nested types): Hand-Written 2.00 MB vs. Source-Generated 2.02 MB (+21.5 KB / +1.0% delta, 0 manual binding LOC).</text>
+</svg>

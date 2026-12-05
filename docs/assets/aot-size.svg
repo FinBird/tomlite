@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="236" viewBox="0 0 720 236" role="img" aria-label="NativeAOT binary size delta comparison">
+  <rect x="0.5" y="0.5" width="719" height="235" rx="10" fill="#ffffff" stroke="#e2e8f0" />
+  <text x="24" y="34" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif" font-size="16" font-weight="700" fill="#0f172a">NativeAOT Size Delta vs. EmptyApp (win-x64, lower is better)</text>
+  <text x="24" y="54" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif" font-size="12" fill="#64748b">EmptyApp baseline: 1.08 MB · Full trimming, speed optimization</text>
+
+  <!-- Tomlite -->
+  <text x="24" y="92" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif" font-size="13" font-weight="700" fill="#0f172a">Tomlite</text>
+  <rect x="155" y="76" width="50" height="22" rx="4" fill="#2563eb" />
+  <text x="215" y="92" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif" font-size="12.5" font-weight="700" fill="#1d4ed8">+439 KB (1.51 MB total)</text>
+
+  <!-- Tomlyn -->
+  <text x="24" y="130" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif" font-size="13" font-weight="500" fill="#334155">Tomlyn 2.10.1</text>
+  <rect x="155" y="114" width="113" height="22" rx="4" fill="#94a3b8" />
+  <text x="278" y="130" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif" font-size="12.5" fill="#475569">+985 KB (2.05 MB total)</text>
+
+  <!-- CsToml -->
+  <text x="24" y="168" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif" font-size="13" font-weight="500" fill="#334155">CsToml 1.8.6</text>
+  <rect x="155" y="152" width="238" height="22" rx="4" fill="#94a3b8" />
+  <text x="403" y="168" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif" font-size="12.5" fill="#475569">+2.03 MB (3.12 MB total)</text>
+
+  <!-- Tomlet -->
+  <text x="24" y="206" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif" font-size="13" font-weight="500" fill="#334155">Tomlet 6.2.0</text>
+  <rect x="155" y="190" width="320" height="22" rx="4" fill="#cbd5e1" />
+  <text x="485" y="206" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif" font-size="12.5" fill="#475569">+2.73 MB (3.81 MB total, IL3053)</text>
+</svg>
