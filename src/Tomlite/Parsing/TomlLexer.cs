@@ -107,7 +107,17 @@ internal ref struct TomlLexer
     /// <summary>Skips spaces and tabs (TOML significant whitespace); returns the count skipped.</summary>
     public int SkipSpacesTabs()
     {
-        int skipped = _source.Slice(_pos).IndexOfAnyExcept(s_spacesTabs);
+        var remaining = _source.Slice(_pos);
+        // Most token boundaries have no whitespace or a single separator. Avoid
+        // setting up a vector scan there; keep it for longer indentation runs.
+        if (remaining.IsEmpty || (remaining[0] != (byte)' ' && remaining[0] != (byte)'\t')) return 0;
+        if (remaining.Length == 1 || (remaining[1] != (byte)' ' && remaining[1] != (byte)'\t'))
+        {
+            _pos++;
+            return 1;
+        }
+
+        int skipped = remaining.IndexOfAnyExcept(s_spacesTabs);
         if (skipped < 0)
         {
             int advanced = _source.Length - _pos;

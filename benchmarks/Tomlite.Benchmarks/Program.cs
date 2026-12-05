@@ -30,6 +30,11 @@ public static class Program
             return EnduranceProbe.Run(args.AsSpan(1));
         }
 
+        if (args.Length > 0 && args[0] is "--compare-corpus")
+        {
+            return ExternalCorpusProbe.Run(args.AsSpan(1));
+        }
+
         // Supply the default through the CLI so --job can actually select another job.
         bool hasJob = args.Any(a => a is "--job" or "-j"
             || a.StartsWith("--job=", StringComparison.Ordinal) || a.StartsWith("-j=", StringComparison.Ordinal));
