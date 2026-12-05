@@ -118,39 +118,99 @@ Measured via [run_crosslang_bench.py](benchmarks/run_crosslang_bench.py) across 
 
 - **Methodology boundary**: `Tomlite (Full AST)` materializes a complete `Dictionary<string, object>`/`List<object>` tree decoding every key and scalar; `Tomlite (Index Parse)` parses UTF-8 and builds node indexes with lazy scalar decoding; `Tomlite (Preserve Output)` emits preserved UTF-8 source spans (`Preserve`) rather than rebuilding/re-rendering a full CST like Rust `toml_edit` or MoonBit `mbtoml`.
 
-#### Windows (x64) — `Intel(R) Core(TM) i5-14600KF`
+#### Linux (x64) — `AMD EPYC 7763 64-Core Processor`
 
-> Runtime / Toolchains: `.NET 10.0.404` · Commit `90eb788` · `3` interleaved repeats/case · Metrics are median **MB/s** (higher is better).
+> Runtime / Toolchains: `.NET 10.0.404` · Commit `848f2f6` · `3` interleaved repeats/case · Metrics are median **MB/s** (higher is better).
 
 **1. Full AST Parse & Index vs. Materialization (MB/s)**
 
 | Implementation | Language | Version | `small_config` | `medium_lock` | `large_lock` | `escaped_strings` |
 |---|---|---|---:|---:|---:|---:|
-| **Tomlite (Full AST)** | C# (.NET 10.0.404) | `90eb788` | 150.2 | 144.6 | 162.9 | 212.3 |
-| Tomlite (Full AST, ParseOwned) | C# (.NET 10.0.404) | `90eb788 (internal)` | 149.6 | 193.9 | 177.5 | 213.8 |
-| Tomlite (Index Parse) | C# (.NET 10.0.404) | `90eb788 (lazy scalars)` | 223.6 | 466.6 | 476.1 | 405.2 |
-| Rust `toml` | Rust (1.99.1) | `1.2.3` | 72.1 | 97.6 | 92.9 | 119.7 |
-| Go `go-toml/v2` | Go (1.27.4) | `v2.4.3` | 163.5 | 344.1 | 366.0 | 40.5 |
-| Python `tomllib` | Python 3.15.2 | `stdlib` | 13.0 | 19.4 | 19.1 | 17.7 |
-| MoonBit `mbtoml` Native | MoonBit | `0.1.1` | 30.4 | 50.8 | 50.1 | 37.7 |
-| MoonBit `mbtoml` Wasm | MoonBit (Wasm) | `0.1.1` | 36.4 | 62.7 | 60.9 | 53.0 |
+| **Tomlite (Full AST)** | C# (.NET 10.0.404) | `848f2f6` | 69.5 | 118.2 | 113.3 | 118.2 |
+| Tomlite (Full AST, ParseOwned) | C# (.NET 10.0.404) | `848f2f6 (internal)` | 67.5 | 119.2 | 114.9 | 122.5 |
+| Tomlite (Index Parse) | C# (.NET 10.0.404) | `848f2f6 (lazy scalars)` | 102.3 | 209.9 | 196.3 | 197.3 |
+| Rust `toml` | Rust (1.100.1) | `1.2.3` | 52.5 | 96.1 | 100.7 | 77.1 |
+| Go `go-toml/v2` | Go (1.26.11) | `v2.4.3` | 83.2 | 176.1 | 157.6 | 16.7 |
+| Python `tomllib` | Python 3.14.4 | `stdlib` | 6.7 | 8.5 | 8.3 | 8.2 |
 
 **2. Unmodified Lossless Parse + Output (`Preserve` Source-Span vs. Full CST Re-Render, MB/s)**
 
 | Implementation | Language | Version | `small_config` | `medium_lock` | `large_lock` | `escaped_strings` |
 |---|---|---|---:|---:|---:|---:|
-| **Tomlite (Preserve Output)** | C# (.NET 10.0.404) | `90eb788 (source-span)` | 228.4 | 461.8 | 422.6 | 401.1 |
-| Rust `toml_edit` (CST) | Rust (1.99.1) | `0.25.21` | 32.5 | 45.7 | 47.7 | 109.3 |
-| MoonBit `mbtoml` Native (CST) | MoonBit | `0.1.1 (CST)` | 21.8 | 31.4 | 31.1 | 34.3 |
-| MoonBit `mbtoml` Wasm (CST) | MoonBit (Wasm) | `0.1.1 (CST)` | 21.7 | 32.2 | 32.5 | 38.9 |
+| **Tomlite (Preserve Output)** | C# (.NET 10.0.404) | `848f2f6 (source-span)` | 111.6 | 222.6 | 162.1 | 178.0 |
+| Rust `toml_edit` (CST) | Rust (1.100.1) | `0.25.21` | 30.6 | 55.3 | 40.8 | 74.0 |
+| Python `tomlkit` | Python 3.14.4 | `0.15.3` | 0.7 | 1.2 | 1.1 | 1.3 |
 
 **3. In-Place Edit + Write (`edit_config.toml` ~8.9 KB, 3 Key Updates + Output)**
 
 | Implementation | Language | Version / Semantics | Throughput (MB/s) | Median Latency |
 |---|---|---|---:|---:|
-| **Tomlite (`TomlEdit` + `Preserve`)** | C# (.NET 10.0.404) | `90eb788 (lossless)` | 137.1 | 65.1 μs |
-| Rust `toml_edit` (In-Place) | Rust (1.99.1) | `0.25.21 (lossless)` | 42.0 | 212.4 μs |
-| Go `go-toml/v2` (Marshal) | Go (1.27.4) | `v2.4.3 (lossy)` | 79.2 | 112.7 μs |
+| **Tomlite (`TomlEdit` + `Preserve`)** | C# (.NET 10.0.404) | `848f2f6 (lossless)` | 76.7 | 116.5 μs |
+| Rust `toml_edit` (In-Place) | Rust (1.100.1) | `0.25.21 (lossless)` | 37.0 | 241.1 μs |
+| Go `go-toml/v2` (Marshal) | Go (1.26.11) | `v2.4.3 (lossy)` | 42.1 | 212.2 μs |
+| Python `tomlkit` (In-Place) | Python 3.14.4 | `0.15.3 (lossless)` | 0.6 | 14320.1 μs |
+
+#### Windows (x64) — `AMD EPYC 9V45 96-Core Processor`
+
+> Runtime / Toolchains: `.NET 10.0.404` · Commit `848f2f6` · `3` interleaved repeats/case · Metrics are median **MB/s** (higher is better).
+
+**1. Full AST Parse & Index vs. Materialization (MB/s)**
+
+| Implementation | Language | Version | `small_config` | `medium_lock` | `large_lock` | `escaped_strings` |
+|---|---|---|---:|---:|---:|---:|
+| **Tomlite (Full AST)** | C# (.NET 10.0.404) | `848f2f6` | 114.3 | 212.6 | 173.7 | 197.5 |
+| Tomlite (Full AST, ParseOwned) | C# (.NET 10.0.404) | `848f2f6 (internal)` | 139.5 | 213.3 | 164.2 | 209.0 |
+| Tomlite (Index Parse) | C# (.NET 10.0.404) | `848f2f6 (lazy scalars)` | 233.3 | 422.2 | 400.9 | 352.4 |
+| Rust `toml` | Rust (1.100.1) | `1.2.3` | 81.2 | 76.4 | 65.3 | 110.4 |
+| Go `go-toml/v2` | Go (1.26.11) | `v2.4.3` | 118.6 | 266.5 | 266.9 | 31.4 |
+| Python `tomllib` | Python 3.12.10 | `stdlib` | 9.4 | 11.4 | 11.1 | 12.0 |
+
+**2. Unmodified Lossless Parse + Output (`Preserve` Source-Span vs. Full CST Re-Render, MB/s)**
+
+| Implementation | Language | Version | `small_config` | `medium_lock` | `large_lock` | `escaped_strings` |
+|---|---|---|---:|---:|---:|---:|
+| **Tomlite (Preserve Output)** | C# (.NET 10.0.404) | `848f2f6 (source-span)` | 239.3 | 443.6 | 359.3 | 358.8 |
+| Rust `toml_edit` (CST) | Rust (1.100.1) | `0.25.21` | 38.9 | 38.9 | 31.4 | 91.5 |
+| Python `tomlkit` | Python 3.12.10 | `0.15.3` | 1.0 | 1.4 | 1.0 | 1.9 |
+
+**3. In-Place Edit + Write (`edit_config.toml` ~8.9 KB, 3 Key Updates + Output)**
+
+| Implementation | Language | Version / Semantics | Throughput (MB/s) | Median Latency |
+|---|---|---|---:|---:|
+| **Tomlite (`TomlEdit` + `Preserve`)** | C# (.NET 10.0.404) | `848f2f6 (lossless)` | 137.6 | 64.9 μs |
+| Rust `toml_edit` (In-Place) | Rust (1.100.1) | `0.25.21 (lossless)` | 47.2 | 189.2 μs |
+| Go `go-toml/v2` (Marshal) | Go (1.26.11) | `v2.4.3 (lossy)` | 67.6 | 132.0 μs |
+| Python `tomlkit` (In-Place) | Python 3.12.10 | `0.15.3 (lossless)` | 0.9 | 10227.9 μs |
+
+#### macOS (arm64) — `Apple M1 (Virtual)`
+
+> Runtime / Toolchains: `.NET 10.0.404` · Commit `848f2f6` · `3` interleaved repeats/case · Metrics are median **MB/s** (higher is better).
+
+**1. Full AST Parse & Index vs. Materialization (MB/s)**
+
+| Implementation | Language | Version | `small_config` | `medium_lock` | `large_lock` | `escaped_strings` |
+|---|---|---|---:|---:|---:|---:|
+| **Tomlite (Full AST)** | C# (.NET 10.0.404) | `848f2f6` | 15.7 | 26.7 | 28.9 | 40.4 |
+| Tomlite (Full AST, ParseOwned) | C# (.NET 10.0.404) | `848f2f6 (internal)` | 14.5 | 47.1 | 29.5 | 34.7 |
+| Tomlite (Index Parse) | C# (.NET 10.0.404) | `848f2f6 (lazy scalars)` | 19.5 | 48.5 | 65.5 | 44.1 |
+| Rust `toml` | Rust (1.100.1) | `1.2.3` | 70.9 | 128.3 | 128.3 | 77.6 |
+| Python `tomllib` | Python 3.15.2 | `stdlib` | 8.0 | 9.4 | 9.8 | 8.8 |
+
+**2. Unmodified Lossless Parse + Output (`Preserve` Source-Span vs. Full CST Re-Render, MB/s)**
+
+| Implementation | Language | Version | `small_config` | `medium_lock` | `large_lock` | `escaped_strings` |
+|---|---|---|---:|---:|---:|---:|
+| **Tomlite (Preserve Output)** | C# (.NET 10.0.404) | `848f2f6 (source-span)` | 22.9 | 60.5 | 57.3 | 48.6 |
+| Rust `toml_edit` (CST) | Rust (1.100.1) | `0.25.21` | 46.1 | 67.2 | 56.4 | 82.6 |
+| Python `tomlkit` | Python 3.15.2 | `0.15.3` | 0.8 | 1.6 | 1.5 | 1.4 |
+
+**3. In-Place Edit + Write (`edit_config.toml` ~8.9 KB, 3 Key Updates + Output)**
+
+| Implementation | Language | Version / Semantics | Throughput (MB/s) | Median Latency |
+|---|---|---|---:|---:|
+| **Tomlite (`TomlEdit` + `Preserve`)** | C# (.NET 10.0.404) | `848f2f6 (lossless)` | 15.1 | 592.7 μs |
+| Rust `toml_edit` (In-Place) | Rust (1.100.1) | `0.25.21 (lossless)` | 52.2 | 170.9 μs |
+| Python `tomlkit` (In-Place) | Python 3.15.2 | `0.15.3 (lossless)` | 0.7 | 13570.3 μs |
 
 <!-- BENCHMARK_CROSSLANG_END -->
 
