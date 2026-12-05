@@ -71,13 +71,13 @@ For NativeAOT smoke testing, official `toml-test` conformance, and coverage-guid
 ## Benchmarks & Strengths
 
 > **Test Environment**: Intel Core i5-14600KF (14 cores / 20 threads), 32 GB RAM, Windows 10 (22H2), .NET SDK 10.0.404 / .NET 10.0.15 (X64 RyuJIT AVX2, Workstation GC).
-> **Competitors**: `CsToml 1.8.6`, `Tomlyn 2.10.1`, `Samboy063.Tomlet 6.2.0`, `Tommy 3.1.2`, `Nett 0.15.0`. Microbenchmarks use BenchmarkDotNet `ShortRun`; large-file runs use 1 warmup + 3 measured iterations (median reported).
+> **Competitors**: **C#** (`CsToml 1.8.6`, `Tomlyn 2.11.1` / `2.10.1` on AOT & 16–128 MB runs, `Samboy063.Tomlet 6.2.0`, `Tommy 3.1.2`, `Nett 0.15.0`), **Rust** (`toml 1.2.3+spec-1.1.0`, `toml_edit 0.25.21+spec-1.1.0`), **Go** (`go-toml/v2 v2.4.3`), **Python** (`3.15.2 tomllib`), **MoonBit** (`mbtoml 0.1.1`). .NET microbenchmarks use BenchmarkDotNet `0.15.8` `ShortRun`; large-file runs use 1 warmup + 3 measured iterations (median reported).
 
 ### NativeAOT Footprint (`win-x64`, `PublishAot=true`, full trimming)
 
 ![NativeAOT Binary Size Comparison](docs/assets/aot-size.svg)
 
-| Library | Published `.exe` | Delta vs. `EmptyApp` | Managed `.dll` |
+| Library (C# / .NET 10) | Published `.exe` | Delta vs. `EmptyApp` | Managed `.dll` |
 |---|---:|---:|---:|
 | `EmptyApp` (baseline) | 1.08 MB | — | — |
 | **Tomlite** | **1.51 MB** | **+439 KB** | 190.5 KB |
@@ -87,7 +87,7 @@ For NativeAOT smoke testing, official `toml-test` conformance, and coverage-guid
 
 `Tomlite`, `Tomlyn`, and `CsToml` publish cleanly with **0** NativeAOT trim warnings, whereas `Tomlet 6.2.0` emits `IL3053`.
 
-### Large-File Parse & Write (`16 MB` / `64 MB` / `128 MB`)
+### Large-File Parse & Write (`16 MB` / `64 MB` / `128 MB`, C# / .NET 10)
 
 ![Large-File Parse and Write Benchmarks](docs/assets/large-file-bench.svg)
 
@@ -100,15 +100,59 @@ For NativeAOT smoke testing, official `toml-test` conformance, and coverage-guid
 | **16 MB Tables `SaveAtomic`** (disk flush, 0 MB alloc) | **18.2 ms** | — | — | — |
 | **16 MB Tables `Canonical`** (full re-emit + write) | **42.4 ms** | — | — | — |
 
-### Microbenchmarks (`Medium ~5 KB`, BenchmarkDotNet `ShortRun`)
+### .NET Microbenchmarks (`Medium ~5 KB`, C# `.NET 10.0.15`, BenchmarkDotNet `0.15.8`)
 
-| Operation | **Tomlite** | `CsToml` | `Tomlyn` | `Tommy` | `Nett` | `Tomlet` |
+| Operation | **Tomlite** | `CsToml 1.8.6` | `Tomlyn 2.11.1` | `Tommy 3.1.2` | `Nett 0.15.0` | `Tomlet 6.2.0` |
 |---|---:|---:|---:|---:|---:|---:|
-| **Parse (`string`, Medium)** | **18.1 μs** (59.6 KB) | — | 61.9 μs (32.0 KB) | 37.3 μs (119.3 KB) | 189.7 μs (758.4 KB) | 484.2 μs (370.4 KB) |
-| **Parse (UTF-8 `byte[]`, Medium)** | 17.8 μs (59.6 KB) | **12.6 μs** (31.2 KB) | — | — | — | — |
-| **Render / Serialize (Medium)** | **0.32 μs** (`Preserve` UTF-8) | 8.27 μs | 7.30 μs | — | — | 719.5 μs |
+| **Parse (`string`, Medium)** | **16.5 μs** (59.6 KB) | — | 69.4 μs (32.0 KB) | 38.2 μs (119.3 KB) | 193.1 μs (758.4 KB) | 481.6 μs (370.4 KB) |
+| **Parse (UTF-8 `byte[]`, Medium)** | 16.3 μs (59.6 KB) | **12.5 μs** (31.2 KB) | — | — | — | — |
+| **Render / Serialize (Medium)** | **0.31 μs** (`Preserve` UTF-8) | 8.11 μs | 7.14 μs | — | — | 705.4 μs |
 
 Using `doc.Edit(tx => ...)` to batch 20 writes into a single commit runs in **9.24 μs** (30.1 KB) versus **88.50 μs** (363.0 KB) for 20 individual commits (~9.6x faster).
+
+<!-- BENCHMARK_CROSSLANG_START -->
+
+### Cross-Language TOML Benchmarks (Parse, Lossless Render, & Edit+Write)
+
+Measured via [run_crosslang_bench.py](benchmarks/run_crosslang_bench.py) across deterministic corpora in randomized interleaved child processes (semantic equivalence against Python `tomllib` verified before timing).
+
+- **Methodology boundary**: `Tomlite (Full AST)` materializes a complete `Dictionary<string, object>`/`List<object>` tree decoding every key and scalar; `Tomlite (Index Parse)` parses UTF-8 and builds node indexes with lazy scalar decoding; `Tomlite (Preserve Output)` emits preserved UTF-8 source spans (`Preserve`) rather than rebuilding/re-rendering a full CST like Rust `toml_edit` or MoonBit `mbtoml`.
+
+#### Windows (x64) — `Intel(R) Core(TM) i5-14600KF`
+
+> Runtime / Toolchains: `.NET 10.0.404` · Commit `90eb788` · `3` interleaved repeats/case · Metrics are median **MB/s** (higher is better).
+
+**1. Full AST Parse & Index vs. Materialization (MB/s)**
+
+| Implementation | Language | Version | `small_config` | `medium_lock` | `large_lock` | `escaped_strings` |
+|---|---|---|---:|---:|---:|---:|
+| **Tomlite (Full AST)** | C# (.NET 10.0.404) | `90eb788` | 150.2 | 144.6 | 162.9 | 212.3 |
+| Tomlite (Full AST, ParseOwned) | C# (.NET 10.0.404) | `90eb788 (internal)` | 149.6 | 193.9 | 177.5 | 213.8 |
+| Tomlite (Index Parse) | C# (.NET 10.0.404) | `90eb788 (lazy scalars)` | 223.6 | 466.6 | 476.1 | 405.2 |
+| Rust `toml` | Rust (1.99.1) | `1.2.3` | 72.1 | 97.6 | 92.9 | 119.7 |
+| Go `go-toml/v2` | Go (1.27.4) | `v2.4.3` | 163.5 | 344.1 | 366.0 | 40.5 |
+| Python `tomllib` | Python 3.15.2 | `stdlib` | 13.0 | 19.4 | 19.1 | 17.7 |
+| MoonBit `mbtoml` Native | MoonBit | `0.1.1` | 30.4 | 50.8 | 50.1 | 37.7 |
+| MoonBit `mbtoml` Wasm | MoonBit (Wasm) | `0.1.1` | 36.4 | 62.7 | 60.9 | 53.0 |
+
+**2. Unmodified Lossless Parse + Output (`Preserve` Source-Span vs. Full CST Re-Render, MB/s)**
+
+| Implementation | Language | Version | `small_config` | `medium_lock` | `large_lock` | `escaped_strings` |
+|---|---|---|---:|---:|---:|---:|
+| **Tomlite (Preserve Output)** | C# (.NET 10.0.404) | `90eb788 (source-span)` | 228.4 | 461.8 | 422.6 | 401.1 |
+| Rust `toml_edit` (CST) | Rust (1.99.1) | `0.25.21` | 32.5 | 45.7 | 47.7 | 109.3 |
+| MoonBit `mbtoml` Native (CST) | MoonBit | `0.1.1 (CST)` | 21.8 | 31.4 | 31.1 | 34.3 |
+| MoonBit `mbtoml` Wasm (CST) | MoonBit (Wasm) | `0.1.1 (CST)` | 21.7 | 32.2 | 32.5 | 38.9 |
+
+**3. In-Place Edit + Write (`edit_config.toml` ~8.9 KB, 3 Key Updates + Output)**
+
+| Implementation | Language | Version / Semantics | Throughput (MB/s) | Median Latency |
+|---|---|---|---:|---:|
+| **Tomlite (`TomlEdit` + `Preserve`)** | C# (.NET 10.0.404) | `90eb788 (lossless)` | 137.1 | 65.1 μs |
+| Rust `toml_edit` (In-Place) | Rust (1.99.1) | `0.25.21 (lossless)` | 42.0 | 212.4 μs |
+| Go `go-toml/v2` (Marshal) | Go (1.27.4) | `v2.4.3 (lossy)` | 79.2 | 112.7 μs |
+
+<!-- BENCHMARK_CROSSLANG_END -->
 
 ### Typed Binding & Source Generator (Extreme 60+ Field Config)
 
@@ -142,10 +186,12 @@ Measured with `CodeLineCounter` (`--count-loc`, counting `.cs` code lines exclud
 
 - **Strengths**:
   - **Minimal NativeAOT footprint**: adds only **+439 KB** over an empty NativeAOT app with zero trim warnings (2.2x smaller delta than `Tomlyn`, 4.7x smaller than `CsToml`).
-  - **Lossless editing & ultra-fast writes**: `Preserve` output emits in **0.32 μs** (5 KB) and **8.9 ms** total write time (16 MB), while keeping comments, whitespace, and line endings intact.
-  - **Large-file speed & memory efficiency**: fastest on multi-table (`168 ms`) and long-string (`44.3 ms`) inputs, and uses nearly half the peak OS commit memory of `CsToml` on huge arrays (`684 MB` vs `1,267 MB`) and strings (`276 MB` vs `665 MB`).
+  - **Lossless editing & ultra-fast writes**: `Preserve` output emits in **0.31 μs** (5 KB) and **8.9 ms** total write time (16 MB), while keeping comments, whitespace, and line endings intact. On cross-language `edit-write`, `Tomlite (TomlEdit + Preserve)` hits **137.1 MB/s** (`65.1 μs`) — **3.3x faster** than lossless Rust `toml_edit 0.25.21` (**42.0 MB/s**) and **1.7x faster** than lossy Go `go-toml/v2 v2.4.3` (**79.2 MB/s**).
+  - **Cross-language parse competitiveness & escaped strings**: `Tomlite (Full AST)` runs **1.5–2.1x faster** than Rust `toml 1.2.3` (`144.6–212.3` vs `72.1–119.7 MB/s`), **2.8–5.6x faster** than MoonBit `mbtoml 0.1.1` Native (`30.4–50.8 MB/s`), and **5.2x faster** than Go `go-toml/v2` on `escaped_strings` (`212.3` vs `40.5 MB/s`). `Tomlite (Index Parse)` reaches **466.6–476.1 MB/s** on lockfiles.
+  - **Large-file speed & memory efficiency**: fastest among .NET libraries on multi-table (`168 ms`) and long-string (`44.3 ms`) inputs, and uses nearly half the peak OS commit memory of `CsToml` on huge arrays (`684 MB` vs `1,267 MB`) and strings (`276 MB` vs `665 MB`).
 - **Trade-offs**:
-  - **Small/medium pure UTF-8 parsing**: on `1–35 KB` parse-only workloads without editing, `CsToml` is ~1.3–1.8x faster with lower allocations because `Tomlite` builds byte-span indexes and retains the source buffer to enable lossless editing.
+  - **Go `go-toml/v2 v2.4.3` full-AST unmarshaling**: on plain-ASCII lockfiles and small configs (`small_config`, `medium_lock`, `large_lock`), `go-toml/v2 v2.4.3` (`163.5 / 344.1 / 366.0 MB/s`) is faster than eager `Dictionary`/`List` materialization (`Tomlite (Full AST)` at `150.2 / 144.6 / 162.9 MB/s`), though `go-toml/v2` slows sharply on escape-heavy strings (`40.5 MB/s`) and drops comments on `Marshal`.
+  - **Small/medium pure UTF-8 parsing in .NET**: on `1–35 KB` parse-only workloads without editing, `CsToml` (`12.5 μs`) is ~1.3x faster with lower allocations than `Tomlite` (`16.3 μs`) because `Tomlite` builds byte-span indexes and retains the source buffer to enable lossless editing.
   - **Pre-parsed field lookup vs. POCO serialization**: direct object/table field reads in `Tomlyn`/`CsToml` (`69–204 ns` for 5 nested fields) are faster than `Tomlite` path-cursor queries (`264 ns` flat / `607 ns` cursor), and `Tomlite` intentionally prioritizes configuration editing over reflection-based serialization.
 
 ## Documentation

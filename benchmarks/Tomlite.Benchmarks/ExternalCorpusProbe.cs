@@ -9,13 +9,13 @@ namespace Tomlite.Benchmarks;
 internal static class ExternalCorpusProbe
 {
     private static readonly string[] Tracks =
-        ["parse", "parse-owned", "materialize", "materialize-owned", "lossless", "lossless-owned", "lossless-bytes"];
+        ["parse", "parse-owned", "materialize", "materialize-owned", "lossless", "lossless-owned", "lossless-bytes", "edit-write", "edit-write-owned"];
 
     public static int Run(ReadOnlySpan<string> args)
     {
         if (args.Length != 2 || (args[0] != "verify" && !Tracks.Contains(args[0])))
         {
-            Console.Error.WriteLine("Usage: --compare-corpus <verify|parse[-owned]|materialize[-owned]|lossless[-owned]|lossless-bytes> <file>");
+            Console.Error.WriteLine("Usage: --compare-corpus <verify|parse[-owned]|materialize[-owned]|lossless[-owned]|lossless-bytes|edit-write[-owned]> <file>");
             return 2;
         }
 
@@ -23,7 +23,7 @@ internal static class ExternalCorpusProbe
         {
             string track = args[0];
             byte[] input = File.ReadAllBytes(args[1]);
-            var options = new TomlParseOptions { Version = TomlVersion.V1_0, MaxFileSize = Math.Max(input.Length, 1) };
+            var options = new TomlParseOptions { Version = TomlVersion.V1_0, MaxFileSize = Math.Max(input.Length * 2, 1024) };
             using var first = TomlDocument.Parse(input, options);
             var tree = (Dictionary<string, object>)Materialize(first, 0, first.GetNode(0));
             var counts = new AuditCounts();
@@ -41,12 +41,33 @@ internal static class ExternalCorpusProbe
                 return 0;
             }
 
+            if (track.StartsWith("edit-write", StringComparison.Ordinal))
+            {
+                using var editCheckDoc = TomlDocument.Parse(input, options);
+                ApplyStandardEdit(editCheckDoc);
+                string edited = editCheckDoc.ToTomlString(TomlWriteMode.Preserve);
+                using var reparsed = TomlDocument.Parse(edited, options);
+                if (reparsed["app"]["version"].Get<string>() != "2.1.0-patched"
+                    || reparsed["server"]["port"].Get<long>() != 9443L
+                    || !reparsed["server"]["cache"]["cluster_mode"].Get<bool>()
+                    || (Encoding.UTF8.GetString(input).Contains("# edit-config-marker", StringComparison.Ordinal)
+                        && !edited.Contains("# edit-config-marker", StringComparison.Ordinal)))
+                {
+                    throw new InvalidOperationException("edit-write verification failed.");
+                }
+            }
+
             bool owned = track.EndsWith("-owned", StringComparison.Ordinal);
             long Operation()
             {
                 using var doc = owned ? TomlDocument.ParseOwned(input, options) : TomlDocument.Parse(input, options);
                 if (track.StartsWith("materialize", StringComparison.Ordinal))
                     return FastDigest((Dictionary<string, object>)Materialize(doc, 0, doc.GetNode(0)));
+                if (track.StartsWith("edit-write", StringComparison.Ordinal))
+                {
+                    ApplyStandardEdit(doc);
+                    return doc.ToTomlString(TomlWriteMode.Preserve).Length;
+                }
                 if (track == "lossless-bytes") return doc.ToUtf8Bytes().Length;
                 if (track.StartsWith("lossless", StringComparison.Ordinal)) return doc.ToTomlString().Length;
                 return FastDigest(doc);
@@ -110,6 +131,16 @@ internal static class ExternalCorpusProbe
             Console.Error.WriteLine(ex);
             return 1;
         }
+    }
+
+    private static void ApplyStandardEdit(TomlDocument doc)
+    {
+        doc.Edit(static tx =>
+        {
+            tx.Set(["app", "version"], "2.1.0-patched");
+            tx.Set(["server", "port"], 9443L);
+            tx.Set(["server", "cache", "cluster_mode"], true);
+        });
     }
 
     // This adapter deliberately materializes every key and scalar. It uses friend

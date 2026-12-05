@@ -86,3 +86,5 @@ The [Verify workflow](../.github/workflows/verify.yml) runs:
 2. `aot-and-conformance` on `windows-latest`: NativeAOT smoke publish/run, official `toml-test` conformance (`1.1`, `1.0`, and `1.1 --public-cursor`), and a 60-second SharpFuzz smoke run.
 
 The [Auto Format workflow](../.github/workflows/auto-format.yml) also runs `dotnet format` on `main` pushes touching C# files and commits formatting fixes automatically when needed.
+
+The [Release Benchmarks workflow](../.github/workflows/release-benchmarks.yml) runs `benchmarks/run_crosslang_bench.py` across `ubuntu-latest`, `windows-latest`, and `macos-latest` on release publications (or manual dispatch) and refreshes the multi-platform benchmark tables in `README.md`.

@@ -17,18 +17,24 @@ The required .NET SDK version is specified in [global.json](../global.json). Cor
 | `--retained-probe [N]` | Holds `N` parsed documents simultaneously and reports retained managed heap after full GC |
 | `--endurance` | Long-running memory, GC heap/fragmentation, and periodic parse-throughput endurance soak (`--minutes`, `--interval-seconds`, `--log`) |
 | `--count-loc [dir]` | Counts `.cs` files and lines of code (excluding blanks/comments) across Tomlite or an external directory |
-| `--compare-corpus <track> <file>` | Measures an external UTF-8 corpus, with full-value verification, separately labeled syntax, materialized AST, and lossless-output tracks |
+| `--compare-corpus <track> <file>` | Measures an external UTF-8 corpus, with full-value verification, separately labeled syntax, materialized AST, lossless-output, and `edit-write` tracks |
+| [run_crosslang_bench.py](run_crosslang_bench.py) | Builds & benchmarks Tomlite (C#) alongside latest Rust (`toml`/`toml_edit`), Go (`go-toml/v2`), Python (`tomllib`/`tomlkit`), and optional MoonBit (`mbtoml`) runners in randomized interleaved processes |
 
-## Pinned Third-Party Library Versions
+## Pinned Benchmark Dependencies (Isolated in `benchmarks/`)
 
-Third-party packages referenced by `Tomlite.Benchmarks.csproj` are pinned as follows:
+All third-party TOML libraries live exclusively inside `benchmarks/` (`src/Tomlite` has **zero** third-party dependencies):
 
-- `BenchmarkDotNet` `0.14.0`
-- `CsToml` `1.8.6` (+ `CsToml.Generator` `1.8.6`)
-- `Tomlyn` `2.10.1`
-- `Samboy063.Tomlet` `6.2.0`
-- `Tommy` `3.1.2`
-- `Nett` `0.15.0`
+- **.NET / C#** (`Tomlite.Benchmarks.csproj`):
+  - `BenchmarkDotNet` `0.15.8`
+  - `CsToml` `1.8.6` (+ `CsToml.Generator` `1.8.6`)
+  - `Tomlyn` `2.11.1`
+  - `Samboy063.Tomlet` `6.2.0`
+  - `Tommy` `3.1.2`
+  - `Nett` `0.15.0`
+- **Rust** (`benchmarks/crosslang/rust/Cargo.toml`): `toml` `1.2.3+spec-1.1.0`, `toml_edit` `0.25.21+spec-1.1.0`
+- **Go** (`benchmarks/crosslang/go/go.mod`): `github.com/pelletier/go-toml/v2` `v2.4.3`
+- **Python** (`benchmarks/crosslang/python/bench.py`): stdlib `tomllib` (plus optional `tomlkit` `0.15.3`)
+- **MoonBit** (optional local/external runner): `mbtoml` `0.1.1` (`8673d526`)
 
 ## Common Commands
 

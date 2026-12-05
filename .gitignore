@@ -18,6 +18,7 @@ __pycache__/
 # Benchmark measurements remain local; source code in benchmarks/ is tracked.
 /benchmarks/results/
 /benchmarks/reports/
+/benchmarks/crosslang/rust/target/
 
 # Compiled binaries and debug symbols
 *.dll
