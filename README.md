@@ -78,7 +78,7 @@ Full methodology, multi-platform JIT/NativeAOT cross-language tables, large-file
 
 <!-- BENCHMARK_HIGHLIGHTS_START -->
 
-> **Cross-Language Snapshot** (`Windows (x64)` · `AMD EPYC 7763 64-Core Processor` · Commit `38f0dfc` · Median **MB/s**, higher is better):
+> **Cross-Language Snapshot** (`Windows (x64)` · `AMD EPYC 7763 64-Core Processor` · Commit `4ae2a19` · Median **MB/s**, higher is better):
 
 | Implementation | Mode | `small_config` | `large_lock` | `escaped_strings` | `edit_config` (μs) |
 |---|---|---:|---:|---:|---:|
