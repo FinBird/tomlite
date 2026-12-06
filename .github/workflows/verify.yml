@@ -97,7 +97,7 @@ jobs:
           grep -q 'AOT SMOKE PASS' <<<"$smoke_out"
 
           dotnet publish benchmarks/Tomlite.CorpusProbe -c Release -r win-x64 -o artifacts/verify/corpus-probe
-          printf 'title = "smoke"\nescaped = "\\t\\n\\u0041\\x42"\n' > artifacts/verify/smoke.toml
+          printf 'title = "smoke"\nescaped = "\\t\\n\\u0041\\u0042"\n' > artifacts/verify/smoke.toml
           ./artifacts/verify/corpus-probe/Tomlite.CorpusProbe.exe --compare-corpus verify artifacts/verify/smoke.toml > artifacts/verify/smoke-verified.json
           grep -q '"smoke"' artifacts/verify/smoke-verified.json
 
