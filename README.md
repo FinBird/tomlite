@@ -78,17 +78,17 @@ Full methodology, multi-platform JIT/NativeAOT cross-language tables, large-file
 
 <!-- BENCHMARK_HIGHLIGHTS_START -->
 
-> **Cross-Language Snapshot** (`Windows (x64)` · `Intel(R) Core(TM) i5-14600KF` · Commit `d860fb4` · Median **MB/s**, higher is better):
+> **Cross-Language Snapshot** (`Windows (x64)` · `AMD EPYC 7763 64-Core Processor` · Commit `38f0dfc` · Median **MB/s**, higher is better):
 
 | Implementation | Mode | `small_config` | `large_lock` | `escaped_strings` | `edit_config` (μs) |
 |---|---|---:|---:|---:|---:|
-| Tomlite (JIT, Index Parse) | Index Parse (lazy scalars) | 255.1 | 436.4 | 459.8 | 28.6 |
-| Tomlite (JIT, Full AST) | Full AST materialize | 165.1 | 183.5 | 255.8 | — |
-| Tomlite (NativeAOT, Full AST) | NativeAOT Full AST | 129.2 | 170.9 | 224.8 | 74.8 |
-| Tomlite (JIT, Preserve Output) | Lossless render (Preserve) | 268.6 | 365.4 | 461.0 | 57.4 |
-| Rust `toml` | Full deserialize (`1.2.3`) | 70.2 | 93.2 | 125.2 | 203.6 |
-| Go `go-toml/v2` | Map unmarshal (`v2.4.3`) | 170.7 | 366.1 | 40.3 | 111.5 |
-| Python `tomllib` | Stdlib parser | 13.0 | 19.6 | 17.7 | — |
+| Tomlite (JIT, Index Parse) | Index Parse (lazy scalars) | 157.8 | 226.8 | 251.8 | 53.0 |
+| Tomlite (JIT, Full AST) | Full AST materialize | 96.5 | 119.0 | 151.7 | — |
+| Tomlite (NativeAOT, Full AST) | NativeAOT Full AST | 68.9 | 95.8 | 111.7 | 140.9 |
+| Tomlite (JIT, Preserve Output) | Lossless render (Preserve) | 162.7 | 203.9 | 206.3 | 103.9 |
+| Rust `toml` | Full deserialize (`1.2.3`) | 44.2 | 55.4 | 58.3 | 345.9 |
+| Go `go-toml/v2` | Map unmarshal (`v2.4.3`) | 65.2 | 153.0 | 16.2 | 242.5 |
+| Python `tomllib` | Stdlib parser | 4.2 | 4.7 | 5.6 | — |
 
 <!-- BENCHMARK_HIGHLIGHTS_END -->
 

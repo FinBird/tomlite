@@ -37,102 +37,114 @@ Measured via [benchmarks/run_crosslang_bench.py](../benchmarks/run_crosslang_ben
 
 - **Methodology boundary**: `Tomlite (Full AST)` materializes a complete `Dictionary<string, object>`/`List<object>` tree decoding every key and scalar; `Tomlite (Index Parse)` parses UTF-8 and builds node indexes with lazy scalar decoding; `Tomlite (Preserve Output)` emits preserved UTF-8 source spans (`Preserve`), while `EditTo` streams validated patches directly into an `IBufferWriter<byte>` without a second full document re-parse.
 
-#### Linux (x64) — `AMD EPYC 7763 64-Core Processor`
+#### Linux (x64) — `Intel(R) Xeon(R) 6975P-C`
 
-> Runtime / Toolchains: `.NET 10.0.404` · Commit `848f2f6` · `3` interleaved repeats/case · Metrics are median **MB/s** (higher is better).
-
-**1. Full AST Parse & Index vs. Materialization (MB/s)**
-
-| Implementation | Language | Version | `small_config` | `medium_lock` | `large_lock` | `escaped_strings` |
-|---|---|---|---:|---:|---:|---:|
-| **Tomlite (Full AST)** | C# (.NET 10.0.404) | `848f2f6` | 69.5 | 118.2 | 113.3 | 118.2 |
-| Tomlite (Full AST, ParseOwned) | C# (.NET 10.0.404) | `848f2f6 (internal)` | 67.5 | 119.2 | 114.9 | 122.5 |
-| Tomlite (Index Parse) | C# (.NET 10.0.404) | `848f2f6 (lazy scalars)` | 102.3 | 209.9 | 196.3 | 197.3 |
-| Rust `toml` | Rust (1.100.1) | `1.2.3` | 52.5 | 96.1 | 100.7 | 77.1 |
-| Go `go-toml/v2` | Go (1.26.11) | `v2.4.3` | 83.2 | 176.1 | 157.6 | 16.7 |
-| Python `tomllib` | Python 3.14.4 | `stdlib` | 6.7 | 8.5 | 8.3 | 8.2 |
-
-**2. Unmodified Lossless Parse + Output (`Preserve` Source-Span vs. Full CST Re-Render, MB/s)**
-
-| Implementation | Language | Version | `small_config` | `medium_lock` | `large_lock` | `escaped_strings` |
-|---|---|---|---:|---:|---:|---:|
-| **Tomlite (Preserve Output)** | C# (.NET 10.0.404) | `848f2f6 (source-span)` | 111.6 | 222.6 | 162.1 | 178.0 |
-| Rust `toml_edit` (CST) | Rust (1.100.1) | `0.25.21` | 30.6 | 55.3 | 40.8 | 74.0 |
-| Python `tomlkit` | Python 3.14.4 | `0.15.3` | 0.7 | 1.2 | 1.1 | 1.3 |
-
-**3. In-Place Edit + Write (`edit_config.toml` ~8.9 KB, 3 Key Updates + Output)**
-
-| Implementation | Language | Version / Semantics | Throughput (MB/s) | Median Latency |
-|---|---|---|---:|---:|
-| **Tomlite (`TomlEdit` + `Preserve`)** | C# (.NET 10.0.404) | `848f2f6 (lossless)` | 76.7 | 116.5 μs |
-| Rust `toml_edit` (In-Place) | Rust (1.100.1) | `0.25.21 (lossless)` | 37.0 | 241.1 μs |
-| Go `go-toml/v2` (Marshal) | Go (1.26.11) | `v2.4.3 (lossy)` | 42.1 | 212.2 μs |
-| Python `tomlkit` (In-Place) | Python 3.14.4 | `0.15.3 (lossless)` | 0.6 | 14320.1 μs |
-
-#### Windows (x64) — `Intel(R) Core(TM) i5-14600KF`
-
-> Runtime / Toolchains: `.NET 10.0.404` (`X64`) · Commit `d860fb4` · `3` interleaved repeats/case · Convergent warmup + GC isolation · Metrics use per-run **median** latency / **MB/s** (higher is better).
+> Runtime / Toolchains: `.NET 10.0.404` (`X64`) · Commit `38f0dfc` · `3` interleaved repeats/case · Convergent warmup + GC isolation · Metrics use per-run **median** latency / **MB/s** (higher is better).
 
 **1. Full AST Parse & Index vs. Materialization (MB/s)**
 
 | Implementation | Language | Version | `small_config` | `medium_lock` | `large_lock` | `escaped_strings` |
 |---|---|---|---:|---:|---:|---:|
-| **Tomlite (JIT, Full AST)** | C# (.NET 10.0.404) | `d860fb4` | 165.1 | 178.5 | 183.5 | 255.8 |
-| Tomlite (JIT, Index Parse) | C# (.NET 10.0.404) | `d860fb4 (lazy scalars)` | 255.1 | 460.9 | 436.4 | 459.8 |
-| **Tomlite (NativeAOT, Full AST)** | C# (NativeAOT) | `d860fb4` | 129.2 | 195.3 | 170.9 | 224.8 |
-| Tomlite (NativeAOT, Index Parse) | C# (NativeAOT) | `d860fb4 (lazy scalars)` | 191.6 | 410.7 | 358.9 | 400.5 |
-| Rust `toml` | Rust (1.99.1) | `1.2.3` | 70.2 | 95.2 | 93.2 | 125.2 |
-| Go `go-toml/v2` | Go (1.27.4) | `v2.4.3` | 170.7 | 348.5 | 366.1 | 40.3 |
-| Python `tomllib` | Python 3.15.2 | `stdlib` | 13.0 | 19.5 | 19.6 | 17.7 |
+| **Tomlite (JIT, Full AST)** | C# (.NET 10.0.404) | `38f0dfc` | 124.3 | 157.4 | 142.3 | 192.3 |
+| Tomlite (JIT, Index Parse) | C# (.NET 10.0.404) | `38f0dfc (lazy scalars)` | 201.0 | 338.4 | 298.1 | 315.3 |
+| **Tomlite (NativeAOT, Full AST)** | C# (NativeAOT) | `38f0dfc` | 104.7 | 154.2 | 135.7 | 158.0 |
+| Tomlite (NativeAOT, Index Parse) | C# (NativeAOT) | `38f0dfc (lazy scalars)` | 158.6 | 308.2 | 246.1 | 259.2 |
+| Rust `toml` | Rust (1.100.1) | `1.2.3` | 79.2 | 140.7 | 141.7 | 120.9 |
+| Go `go-toml/v2` | Go (1.26.11) | `v2.4.3` | 116.7 | 260.9 | 238.6 | 29.8 |
+| Python `tomllib` | Python 3.14.4 | `stdlib` | 10.5 | 13.4 | 13.2 | 12.8 |
 
 **2. Unmodified Lossless Parse + Output (`Preserve` Source-Span vs. Full CST Re-Render, MB/s)**
 
 | Implementation | Language | Version | `small_config` | `medium_lock` | `large_lock` | `escaped_strings` |
 |---|---|---|---:|---:|---:|---:|
-| **Tomlite (JIT, Preserve Output)** | C# (.NET 10.0.404) | `d860fb4 (source-span)` | 268.6 | 493.0 | 365.4 | 461.0 |
-| **Tomlite (NativeAOT, Preserve Output)** | C# (NativeAOT) | `d860fb4 (source-span)` | 202.9 | 365.7 | 343.6 | 372.8 |
-| Rust `toml_edit` (CST) | Rust (1.99.1) | `0.25.21` | 32.0 | 45.8 | 49.2 | 108.0 |
+| **Tomlite (JIT, Preserve Output)** | C# (.NET 10.0.404) | `38f0dfc (source-span)` | 206.8 | 334.4 | 238.7 | 316.8 |
+| **Tomlite (NativeAOT, Preserve Output)** | C# (NativeAOT) | `38f0dfc (source-span)` | 162.6 | 266.6 | 281.3 | 209.4 |
+| Rust `toml_edit` (CST) | Rust (1.100.1) | `0.25.21` | 43.5 | 76.0 | 75.5 | 114.2 |
+| Python `tomlkit` | Python 3.14.4 | `0.15.3` | 1.1 | 1.8 | 1.7 | 2.2 |
 
 **3. In-Place Edit + Write (`edit_config.toml` ~8.9 KB, 3 Key Updates + Output)**
 
 | Implementation | Language | Version / Semantics | Throughput (MB/s) | Median (P90) Latency |
 |---|---|---|---:|---:|
-| **Tomlite (JIT, `TomlEdit` + `Preserve`)** | C# (.NET 10.0.404) | `d860fb4 (lossless)` | 155.6 | 57.4 μs (58.1 μs) |
-| **Tomlite (JIT, `EditTo` Stream)** | C# (.NET 10.0.404) | `d860fb4 (patch-only UTF-8)` | 311.6 | 28.6 μs (29.1 μs) |
-| **Tomlite (NativeAOT, `TomlEdit` + `Preserve`)** | C# (NativeAOT) | `d860fb4 (lossless)` | 119.4 | 74.8 μs (75.8 μs) |
-| **Tomlite (NativeAOT, `EditTo` Stream)** | C# (NativeAOT) | `d860fb4 (patch-only UTF-8)` | 238.1 | 37.5 μs (37.7 μs) |
-| Rust `toml_edit` (In-Place) | Rust (1.99.1) | `0.25.21 (lossless)` | 43.9 | 203.6 μs |
-| Go `go-toml/v2` (Marshal) | Go (1.27.4) | `v2.4.3 (lossy)` | 80.1 | 111.5 μs |
+| **Tomlite (JIT, `TomlEdit` + `Preserve`)** | C# (.NET 10.0.404) | `38f0dfc (lossless)` | 116.1 | 76.9 μs (77.7 μs) |
+| **Tomlite (JIT, `EditTo` Stream)** | C# (.NET 10.0.404) | `38f0dfc (patch-only UTF-8)` | 231.6 | 38.5 μs (38.8 μs) |
+| **Tomlite (NativeAOT, `TomlEdit` + `Preserve`)** | C# (NativeAOT) | `38f0dfc (lossless)` | 92.6 | 96.4 μs (96.8 μs) |
+| **Tomlite (NativeAOT, `EditTo` Stream)** | C# (NativeAOT) | `38f0dfc (patch-only UTF-8)` | 185.4 | 48.1 μs (48.5 μs) |
+| Rust `toml_edit` (In-Place) | Rust (1.100.1) | `0.25.21 (lossless)` | 55.5 | 160.7 μs |
+| Go `go-toml/v2` (Marshal) | Go (1.26.11) | `v2.4.3 (lossy)` | 60.7 | 147.0 μs |
+| Python `tomlkit` (In-Place) | Python 3.14.4 | `0.15.3 (lossless)` | 0.9 | 9453.2 μs |
 
-#### macOS (arm64) — `Apple M1 (Virtual)`
+#### Windows (x64) — `AMD EPYC 7763 64-Core Processor`
 
-> Runtime / Toolchains: `.NET 10.0.404` · Commit `848f2f6` · `3` interleaved repeats/case · Metrics are median **MB/s** (higher is better).
+> Runtime / Toolchains: `.NET 10.0.404` (`X64`) · Commit `38f0dfc` · `3` interleaved repeats/case · Convergent warmup + GC isolation · Metrics use per-run **median** latency / **MB/s** (higher is better).
 
 **1. Full AST Parse & Index vs. Materialization (MB/s)**
 
 | Implementation | Language | Version | `small_config` | `medium_lock` | `large_lock` | `escaped_strings` |
 |---|---|---|---:|---:|---:|---:|
-| **Tomlite (Full AST)** | C# (.NET 10.0.404) | `848f2f6` | 15.7 | 26.7 | 28.9 | 40.4 |
-| Tomlite (Full AST, ParseOwned) | C# (.NET 10.0.404) | `848f2f6 (internal)` | 14.5 | 47.1 | 29.5 | 34.7 |
-| Tomlite (Index Parse) | C# (.NET 10.0.404) | `848f2f6 (lazy scalars)` | 19.5 | 48.5 | 65.5 | 44.1 |
-| Rust `toml` | Rust (1.100.1) | `1.2.3` | 70.9 | 128.3 | 128.3 | 77.6 |
-| Python `tomllib` | Python 3.15.2 | `stdlib` | 8.0 | 9.4 | 9.8 | 8.8 |
+| **Tomlite (JIT, Full AST)** | C# (.NET 10.0.404) | `38f0dfc` | 96.5 | 121.6 | 119.0 | 151.7 |
+| Tomlite (JIT, Index Parse) | C# (.NET 10.0.404) | `38f0dfc (lazy scalars)` | 157.8 | 212.4 | 226.8 | 251.8 |
+| **Tomlite (NativeAOT, Full AST)** | C# (NativeAOT) | `38f0dfc` | 68.9 | 102.2 | 95.8 | 111.7 |
+| Tomlite (NativeAOT, Index Parse) | C# (NativeAOT) | `38f0dfc (lazy scalars)` | 110.5 | 175.8 | 168.3 | 181.6 |
+| Rust `toml` | Rust (1.100.1) | `1.2.3` | 44.2 | 55.4 | 55.4 | 58.3 |
+| Go `go-toml/v2` | Go (1.26.11) | `v2.4.3` | 65.2 | 137.7 | 153.0 | 16.2 |
+| Python `tomllib` | Python 3.12.10 | `stdlib` | 4.2 | 5.0 | 4.7 | 5.6 |
 
 **2. Unmodified Lossless Parse + Output (`Preserve` Source-Span vs. Full CST Re-Render, MB/s)**
 
 | Implementation | Language | Version | `small_config` | `medium_lock` | `large_lock` | `escaped_strings` |
 |---|---|---|---:|---:|---:|---:|
-| **Tomlite (Preserve Output)** | C# (.NET 10.0.404) | `848f2f6 (source-span)` | 22.9 | 60.5 | 57.3 | 48.6 |
-| Rust `toml_edit` (CST) | Rust (1.100.1) | `0.25.21` | 46.1 | 67.2 | 56.4 | 82.6 |
-| Python `tomlkit` | Python 3.15.2 | `0.15.3` | 0.8 | 1.6 | 1.5 | 1.4 |
+| **Tomlite (JIT, Preserve Output)** | C# (.NET 10.0.404) | `38f0dfc (source-span)` | 162.7 | 218.7 | 203.9 | 206.3 |
+| **Tomlite (NativeAOT, Preserve Output)** | C# (NativeAOT) | `38f0dfc (source-span)` | 114.3 | 168.2 | 192.4 | 137.5 |
+| Rust `toml_edit` (CST) | Rust (1.100.1) | `0.25.21` | 20.8 | 30.5 | 27.7 | 41.7 |
+| Python `tomlkit` | Python 3.12.10 | `0.15.3` | 0.5 | 0.8 | 0.7 | 0.8 |
 
 **3. In-Place Edit + Write (`edit_config.toml` ~8.9 KB, 3 Key Updates + Output)**
 
-| Implementation | Language | Version / Semantics | Throughput (MB/s) | Median Latency |
+| Implementation | Language | Version / Semantics | Throughput (MB/s) | Median (P90) Latency |
 |---|---|---|---:|---:|
-| **Tomlite (`TomlEdit` + `Preserve`)** | C# (.NET 10.0.404) | `848f2f6 (lossless)` | 15.1 | 592.7 μs |
-| Rust `toml_edit` (In-Place) | Rust (1.100.1) | `0.25.21 (lossless)` | 52.2 | 170.9 μs |
-| Python `tomlkit` (In-Place) | Python 3.15.2 | `0.15.3 (lossless)` | 0.7 | 13570.3 μs |
+| **Tomlite (JIT, `TomlEdit` + `Preserve`)** | C# (.NET 10.0.404) | `38f0dfc (lossless)` | 85.9 | 103.9 μs (105.6 μs) |
+| **Tomlite (JIT, `EditTo` Stream)** | C# (.NET 10.0.404) | `38f0dfc (patch-only UTF-8)` | 168.4 | 53.0 μs (54.3 μs) |
+| **Tomlite (NativeAOT, `TomlEdit` + `Preserve`)** | C# (NativeAOT) | `38f0dfc (lossless)` | 63.4 | 140.9 μs (162.1 μs) |
+| **Tomlite (NativeAOT, `EditTo` Stream)** | C# (NativeAOT) | `38f0dfc (patch-only UTF-8)` | 126.8 | 70.4 μs (72.8 μs) |
+| Rust `toml_edit` (In-Place) | Rust (1.100.1) | `0.25.21 (lossless)` | 25.8 | 345.9 μs |
+| Go `go-toml/v2` (Marshal) | Go (1.26.11) | `v2.4.3 (lossy)` | 36.8 | 242.5 μs |
+| Python `tomlkit` (In-Place) | Python 3.12.10 | `0.15.3 (lossless)` | 0.4 | 20434.3 μs |
+
+#### macOS (arm64) — `Apple M1 (Virtual)`
+
+> Runtime / Toolchains: `.NET 10.0.404` (`Arm64`) · Commit `38f0dfc` · `3` interleaved repeats/case · Convergent warmup + GC isolation · Metrics use per-run **median** latency / **MB/s** (higher is better).
+
+**1. Full AST Parse & Index vs. Materialization (MB/s)**
+
+| Implementation | Language | Version | `small_config` | `medium_lock` | `large_lock` | `escaped_strings` |
+|---|---|---|---:|---:|---:|---:|
+| **Tomlite (JIT, Full AST)** | C# (.NET 10.0.404) | `38f0dfc` | 102.9 | 99.0 | 94.8 | 99.1 |
+| Tomlite (JIT, Index Parse) | C# (.NET 10.0.404) | `38f0dfc (lazy scalars)` | 147.8 | 177.0 | 204.7 | 183.7 |
+| **Tomlite (NativeAOT, Full AST)** | C# (NativeAOT) | `38f0dfc` | 82.4 | 96.2 | 100.6 | 113.8 |
+| Tomlite (NativeAOT, Index Parse) | C# (NativeAOT) | `38f0dfc (lazy scalars)` | 134.3 | 193.0 | 176.1 | 209.4 |
+| Rust `toml` | Rust (1.100.1) | `1.2.3` | 61.0 | 103.0 | 124.0 | 74.0 |
+| Python `tomllib` | Python 3.15.2 | `stdlib` | 8.7 | 10.5 | 9.1 | 8.5 |
+
+**2. Unmodified Lossless Parse + Output (`Preserve` Source-Span vs. Full CST Re-Render, MB/s)**
+
+| Implementation | Language | Version | `small_config` | `medium_lock` | `large_lock` | `escaped_strings` |
+|---|---|---|---:|---:|---:|---:|
+| **Tomlite (JIT, Preserve Output)** | C# (.NET 10.0.404) | `38f0dfc (source-span)` | 143.0 | 211.7 | 141.4 | 169.1 |
+| **Tomlite (NativeAOT, Preserve Output)** | C# (NativeAOT) | `38f0dfc (source-span)` | 139.7 | 167.6 | 136.3 | 216.3 |
+| Rust `toml_edit` (CST) | Rust (1.100.1) | `0.25.21` | 40.9 | 67.4 | 57.0 | 75.1 |
+| Python `tomlkit` | Python 3.15.2 | `0.15.3` | 1.1 | 1.4 | 1.4 | 1.7 |
+
+**3. In-Place Edit + Write (`edit_config.toml` ~8.9 KB, 3 Key Updates + Output)**
+
+| Implementation | Language | Version / Semantics | Throughput (MB/s) | Median (P90) Latency |
+|---|---|---|---:|---:|
+| **Tomlite (JIT, `TomlEdit` + `Preserve`)** | C# (.NET 10.0.404) | `38f0dfc (lossless)` | 104.5 | 85.5 μs (106.8 μs) |
+| **Tomlite (JIT, `EditTo` Stream)** | C# (.NET 10.0.404) | `38f0dfc (patch-only UTF-8)` | 166.2 | 53.7 μs (71.2 μs) |
+| **Tomlite (NativeAOT, `TomlEdit` + `Preserve`)** | C# (NativeAOT) | `38f0dfc (lossless)` | 69.5 | 128.4 μs (142.0 μs) |
+| **Tomlite (NativeAOT, `EditTo` Stream)** | C# (NativeAOT) | `38f0dfc (patch-only UTF-8)` | 160.3 | 55.7 μs (59.7 μs) |
+| Rust `toml_edit` (In-Place) | Rust (1.100.1) | `0.25.21 (lossless)` | 33.1 | 269.3 μs |
+| Python `tomlkit` (In-Place) | Python 3.15.2 | `0.15.3 (lossless)` | 0.8 | 10593.1 μs |
 
 <!-- BENCHMARK_CROSSLANG_END -->
 

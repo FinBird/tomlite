@@ -1,50 +1,50 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="780" height="578" viewBox="0 0 780 578" role="img" aria-label="Cross-language TOML parse throughput">
   <rect x="0.5" y="0.5" width="779" height="577" rx="10" fill="#ffffff" stroke="#e2e8f0" />
   <text x="24" y="34" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif" font-size="16" font-weight="700" fill="#0f172a">Cross-Language Parse Throughput — Windows (x64)</text>
-  <text x="24" y="54" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif" font-size="12" fill="#64748b">Intel(R) Core(TM) i5-14600KF · Commit d860fb4 · Median MB/s (higher is better)</text>
+  <text x="24" y="54" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif" font-size="12" fill="#64748b">AMD EPYC 7763 64-Core Processor · Commit 38f0dfc · Median MB/s (higher is better)</text>
   <text x="24" y="84" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif" font-size="13" font-weight="700" fill="#1e293b">A. Large Lockfile Parse (large_lock.toml)</text>
   <text x="24" y="114" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif" font-size="12.5" font-weight="700" fill="#0f172a">Tomlite (JIT, Full AST)</text>
-  <rect x="290" y="100" width="132" height="18" rx="4" fill="#2563eb" />
-  <text x="432" y="114" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif" font-size="12" font-weight="700" fill="#1d4ed8">183.5 MB/s</text>
+  <rect x="290" y="100" width="156" height="18" rx="4" fill="#2563eb" />
+  <text x="456" y="114" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif" font-size="12" font-weight="700" fill="#1d4ed8">119.0 MB/s</text>
   <text x="24" y="142" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif" font-size="12.5" font-weight="700" fill="#0f172a">Tomlite (JIT, Index Parse)</text>
-  <rect x="290" y="128" width="313" height="18" rx="4" fill="#2563eb" />
-  <text x="613" y="142" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif" font-size="12" font-weight="700" fill="#1d4ed8">436.4 MB/s (lazy)</text>
+  <rect x="290" y="128" width="297" height="18" rx="4" fill="#2563eb" />
+  <text x="597" y="142" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif" font-size="12" font-weight="700" fill="#1d4ed8">226.8 MB/s (lazy)</text>
   <text x="24" y="170" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif" font-size="12.5" font-weight="700" fill="#0f172a">Tomlite (NativeAOT, Full AST)</text>
-  <rect x="290" y="156" width="123" height="18" rx="4" fill="#2563eb" />
-  <text x="423" y="170" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif" font-size="12" font-weight="700" fill="#1d4ed8">170.9 MB/s</text>
+  <rect x="290" y="156" width="126" height="18" rx="4" fill="#2563eb" />
+  <text x="426" y="170" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif" font-size="12" font-weight="700" fill="#1d4ed8">95.8 MB/s</text>
   <text x="24" y="198" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif" font-size="12.5" font-weight="700" fill="#0f172a">Tomlite (NativeAOT, Index Parse)</text>
-  <rect x="290" y="184" width="258" height="18" rx="4" fill="#2563eb" />
-  <text x="558" y="198" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif" font-size="12" font-weight="700" fill="#1d4ed8">358.9 MB/s (lazy)</text>
+  <rect x="290" y="184" width="221" height="18" rx="4" fill="#2563eb" />
+  <text x="521" y="198" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif" font-size="12" font-weight="700" fill="#1d4ed8">168.3 MB/s (lazy)</text>
   <text x="24" y="226" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif" font-size="12.5" font-weight="500" fill="#334155">Rust toml</text>
-  <rect x="290" y="212" width="67" height="18" rx="4" fill="#94a3b8" />
-  <text x="367" y="226" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif" font-size="12" font-weight="500" fill="#475569">93.2 MB/s</text>
+  <rect x="290" y="212" width="73" height="18" rx="4" fill="#94a3b8" />
+  <text x="373" y="226" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif" font-size="12" font-weight="500" fill="#475569">55.4 MB/s</text>
   <text x="24" y="254" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif" font-size="12.5" font-weight="500" fill="#334155">Go go-toml/v2</text>
-  <rect x="290" y="240" width="263" height="18" rx="4" fill="#94a3b8" />
-  <text x="563" y="254" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif" font-size="12" font-weight="500" fill="#475569">366.1 MB/s</text>
+  <rect x="290" y="240" width="201" height="18" rx="4" fill="#94a3b8" />
+  <text x="501" y="254" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif" font-size="12" font-weight="500" fill="#475569">153.0 MB/s</text>
   <text x="24" y="282" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif" font-size="12.5" font-weight="500" fill="#334155">Python tomllib</text>
-  <rect x="290" y="268" width="14" height="18" rx="4" fill="#94a3b8" />
-  <text x="314" y="282" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif" font-size="12" font-weight="500" fill="#475569">19.6 MB/s</text>
+  <rect x="290" y="268" width="8" height="18" rx="4" fill="#94a3b8" />
+  <text x="308" y="282" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif" font-size="12" font-weight="500" fill="#475569">4.7 MB/s</text>
   <line x1="24" y1="310" x2="756" y2="310" stroke="#e2e8f0" stroke-width="1" />
   <text x="24" y="336" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif" font-size="13" font-weight="700" fill="#1e293b">B. Escaped Strings Parse (escaped_strings.toml)</text>
   <text x="24" y="366" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif" font-size="12.5" font-weight="700" fill="#0f172a">Tomlite (JIT, Full AST)</text>
-  <rect x="290" y="352" width="184" height="18" rx="4" fill="#2563eb" />
-  <text x="484" y="366" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif" font-size="12" font-weight="700" fill="#1d4ed8">255.8 MB/s</text>
+  <rect x="290" y="352" width="199" height="18" rx="4" fill="#2563eb" />
+  <text x="499" y="366" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif" font-size="12" font-weight="700" fill="#1d4ed8">151.7 MB/s</text>
   <text x="24" y="394" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif" font-size="12.5" font-weight="700" fill="#0f172a">Tomlite (JIT, Index Parse)</text>
   <rect x="290" y="380" width="330" height="18" rx="4" fill="#2563eb" />
-  <text x="630" y="394" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif" font-size="12" font-weight="700" fill="#1d4ed8">459.8 MB/s (lazy)</text>
+  <text x="630" y="394" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif" font-size="12" font-weight="700" fill="#1d4ed8">251.8 MB/s (lazy)</text>
   <text x="24" y="422" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif" font-size="12.5" font-weight="700" fill="#0f172a">Tomlite (NativeAOT, Full AST)</text>
-  <rect x="290" y="408" width="161" height="18" rx="4" fill="#2563eb" />
-  <text x="461" y="422" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif" font-size="12" font-weight="700" fill="#1d4ed8">224.8 MB/s</text>
+  <rect x="290" y="408" width="146" height="18" rx="4" fill="#2563eb" />
+  <text x="446" y="422" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif" font-size="12" font-weight="700" fill="#1d4ed8">111.7 MB/s</text>
   <text x="24" y="450" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif" font-size="12.5" font-weight="700" fill="#0f172a">Tomlite (NativeAOT, Index Parse)</text>
-  <rect x="290" y="436" width="287" height="18" rx="4" fill="#2563eb" />
-  <text x="587" y="450" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif" font-size="12" font-weight="700" fill="#1d4ed8">400.5 MB/s (lazy)</text>
+  <rect x="290" y="436" width="238" height="18" rx="4" fill="#2563eb" />
+  <text x="538" y="450" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif" font-size="12" font-weight="700" fill="#1d4ed8">181.6 MB/s (lazy)</text>
   <text x="24" y="478" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif" font-size="12.5" font-weight="500" fill="#334155">Rust toml</text>
-  <rect x="290" y="464" width="90" height="18" rx="4" fill="#94a3b8" />
-  <text x="390" y="478" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif" font-size="12" font-weight="500" fill="#475569">125.2 MB/s</text>
+  <rect x="290" y="464" width="76" height="18" rx="4" fill="#94a3b8" />
+  <text x="376" y="478" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif" font-size="12" font-weight="500" fill="#475569">58.3 MB/s</text>
   <text x="24" y="506" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif" font-size="12.5" font-weight="500" fill="#334155">Go go-toml/v2</text>
-  <rect x="290" y="492" width="29" height="18" rx="4" fill="#94a3b8" />
-  <text x="329" y="506" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif" font-size="12" font-weight="500" fill="#475569">40.3 MB/s</text>
+  <rect x="290" y="492" width="21" height="18" rx="4" fill="#94a3b8" />
+  <text x="321" y="506" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif" font-size="12" font-weight="500" fill="#475569">16.2 MB/s</text>
   <text x="24" y="534" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif" font-size="12.5" font-weight="500" fill="#334155">Python tomllib</text>
-  <rect x="290" y="520" width="13" height="18" rx="4" fill="#94a3b8" />
-  <text x="313" y="534" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif" font-size="12" font-weight="500" fill="#475569">17.7 MB/s</text>
+  <rect x="290" y="520" width="8" height="18" rx="4" fill="#94a3b8" />
+  <text x="308" y="534" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif" font-size="12" font-weight="500" fill="#475569">5.6 MB/s</text>
 </svg>
