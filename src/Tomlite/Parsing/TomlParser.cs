@@ -371,9 +371,17 @@ internal static class TomlParser
             }
 
             ScalarValue scalar = ScanScalarValue();
-            if (isElement) return _builder.AddScalarElement(parentId, start, scalar.Length, scalar.Kind);
+            if (isElement) return _builder.AddScalarElement(parentId, start, scalar.Length, scalar.Kind, scalar.IsEscapeFree);
             int scalarNode = _builder.AddValueNode(
-                parentId, key, isElement, entrySpans, deferStatement, scalar.Kind, start, scalar.Length);
+                parentId,
+                key,
+                isElement,
+                entrySpans,
+                deferStatement,
+                scalar.Kind,
+                start,
+                scalar.Length,
+                scalar.IsEscapeFree ? TomlNodeFlags.EscapeFree : TomlNodeFlags.None);
 
             _builder.CompleteValue(scalarNode, start + scalar.Length, isElement, extendStatement: !deferStatement);
             return scalarNode;
@@ -381,14 +389,16 @@ internal static class TomlParser
 
         private readonly struct ScalarValue
         {
-            public ScalarValue(TomlKind kind, int length)
+            public ScalarValue(TomlKind kind, int length, bool isEscapeFree = false)
             {
                 Kind = kind;
                 Length = length;
+                IsEscapeFree = isEscapeFree;
             }
 
             public TomlKind Kind { get; }
             public int Length { get; }
+            public bool IsEscapeFree { get; }
         }
 
         /// <summary>
@@ -427,7 +437,7 @@ internal static class TomlParser
                 Debug.Assert(body.BodyValidated,
                     "Lexer returned an unvalidated body for a value string token (lockstep contract violation).");
 
-                return new ScalarValue(TomlKind.String, rawLength);
+                return new ScalarValue(TomlKind.String, rawLength, body.IsEscapeFree);
             }
 
             if (LooksLikeDateAt(start) || LooksLikeTimeAt(start))
@@ -746,16 +756,23 @@ internal static class TomlParser
 
             foreach (TomlLexer.KeySegment segment in _segments)
             {
-                ReadOnlySpan<byte> body = _source.AsSpan(segment.Body.Start, segment.Body.Length);
                 int nameId;
-                if (segment.Body.IsLiteral || body.IndexOf((byte)'\\') < 0)
+                if (segment.Body.IsEscapeFree)
                 {
-                    nameId = _builder.Keys.Intern(body);
+                    nameId = _builder.Keys.InternSourceSlice(segment.Body.Start, segment.Body.Length);
                 }
                 else
                 {
-                    byte[] decoded = TomlStringEscapes.DecodeBasicStringEscapes(body, _options.Version);
-                    nameId = _builder.Keys.Intern(decoded);
+                    ReadOnlySpan<byte> body = _source.AsSpan(segment.Body.Start, segment.Body.Length);
+                    if (body.IndexOf((byte)'\\') < 0)
+                    {
+                        nameId = _builder.Keys.InternSourceSlice(segment.Body.Start, segment.Body.Length);
+                    }
+                    else
+                    {
+                        byte[] decoded = TomlStringEscapes.DecodeBasicStringEscapes(body, _options.Version);
+                        nameId = _builder.Keys.Intern(decoded);
+                    }
                 }
 
                 _keyInfos.Add(new KeyInfo(segment.Start, segment.Length, nameId, segment.WasQuoted));

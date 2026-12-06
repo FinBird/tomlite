@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.CompilerServices;
 
 namespace Tomlite;
 
@@ -21,13 +22,13 @@ public sealed partial class TomlDocument : IDisposable
     private TomlParseOptions _parseOptions;
 
     // Serializes every mutating operation (transactions, pending flushes, save
-    // materialization, dispose). Monitor is reentrant, so the nested call chains
-    // (Edit -> FlushPendingElement -> CommitArrayTableElement -> Edit) stay on one
-    // thread without deadlocking. Readers on a stable baseline never take this lock.
-    private readonly object _syncRoot = new();
+    // materialization, dispose). System.Threading.Lock is reentrant, avoids Monitor
+    // sync-block lookup overhead, and keeps nested call chains on one thread.
+    // Readers on a stable baseline never take this lock.
+    private readonly Lock _syncRoot = new();
 
     /// <summary>The lock guarding all mutating operations (internal: staged writes on the pending element take it too).</summary>
-    internal object SyncRoot => _syncRoot;
+    internal Lock SyncRoot => _syncRoot;
 
     private TomlDocument(byte[] source, TomlParseResult parseResult, TomlParseOptions? parseOptions = null)
     {
@@ -192,12 +193,23 @@ public sealed partial class TomlDocument : IDisposable
         // the side table is absent or lacks this element.
         var run = TomlParseResult.FindScalarRun(_parseResult.ScalarRuns, index);
         var kinds = _parseResult.ScalarKinds;
-        TomlKind? knownKind = kinds is not null && kinds.Has(index) ? (TomlKind)kinds.Get(index) : null;
+        TomlKind? knownKind = null;
+        TomlNodeFlags flags = TomlNodeFlags.None;
+        if (kinds is not null && kinds.Has(index))
+        {
+            byte rawKind = kinds.Get(index);
+            knownKind = (TomlKind)(rawKind & ScalarKindTable.KindMask);
+            if ((rawKind & ScalarKindTable.EscapeFreeFlag) != 0)
+            {
+                flags = TomlNodeFlags.EscapeFree;
+            }
+        }
         return new NodeEntry
         {
             ParentId = run.Count > 0 ? run.ParentId : -1,
             NameId = -1,
             Kind = knownKind ?? TomlNodeArrays.ClassifyArrayElement(_source.AsSpan(entry.ValueStart, entry.ValueLength)),
+            Flags = flags,
             ValueStart = entry.ValueStart,
             ValueLength = entry.ValueLength,
             StatementStart = entry.ValueStart,
@@ -231,12 +243,12 @@ public sealed partial class TomlDocument : IDisposable
         }
     }
 
-    internal Dictionary<long, int> ChildIndex =>
+    internal TomlChildIndex ChildIndex =>
         _parseResult.ChildIndex ?? throw new InvalidOperationException("Child index not built.");
 
     /// <summary>Direct child lookup by interned name; no array-of-tables semantics.</summary>
     internal bool TryGetChildDirect(int parentId, int nameId, out int nodeId)
-        => ChildIndex.TryGetValue(TomlParseResult.MakeKey(parentId, nameId), out nodeId);
+        => ChildIndex.TryGetValue(parentId, nameId, out nodeId);
 
     /// <summary>Appends a freshly parsed node array and source as the new baseline (edit commit).</summary>
     internal void CommitNewBaseline(byte[] newSource, TomlParseResult newResult)
@@ -268,11 +280,16 @@ public sealed partial class TomlDocument : IDisposable
     /// <summary>Throws <see cref="ObjectDisposedException"/> once this document has been disposed.
     /// Also called from query/edit entry points that would otherwise answer from the emptied
     /// parse result (e.g. a disposed document reporting every key as missing).</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal void ThrowIfDisposed()
     {
         if (_disposed)
         {
-            throw new ObjectDisposedException(nameof(TomlDocument));
+            ThrowDisposed();
         }
     }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void ThrowDisposed()
+        => throw new ObjectDisposedException(nameof(TomlDocument));
 }

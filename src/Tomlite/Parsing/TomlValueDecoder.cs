@@ -86,7 +86,7 @@ internal static class TomlValueDecoder
     /// token — or a decode that unexpectedly fails — falls back to the fully validating
     /// <see cref="DecodeString"/> so errors stay byte-identical to the untrusted path.
     /// </summary>
-    internal static string DecodeStringTrusted(ReadOnlySpan<byte> raw)
+    internal static string DecodeStringTrusted(ReadOnlySpan<byte> raw, bool escapeFree = false)
     {
         if (!raw.IsEmpty)
         {
@@ -96,7 +96,7 @@ internal static class TomlValueDecoder
                 {
                     ReadOnlySpan<byte> inner = raw.Slice(3, raw.Length - 6);
                     SkipLeadingNewline(ref inner);
-                    return DecodeBasicBodyTrusted(inner, multiline: true);
+                    return escapeFree ? Encoding.UTF8.GetString(inner) : DecodeBasicBodyTrusted(inner, multiline: true);
                 }
             }
             else if (raw.Length >= 6 && raw[0] == (byte)'\'' && raw[1] == (byte)'\'' && raw[2] == (byte)'\'')
@@ -112,7 +112,8 @@ internal static class TomlValueDecoder
             {
                 if (raw.Length >= 2 && raw[^1] == (byte)'"')
                 {
-                    return DecodeBasicBodyTrusted(raw.Slice(1, raw.Length - 2), multiline: false);
+                    ReadOnlySpan<byte> inner = raw.Slice(1, raw.Length - 2);
+                    return escapeFree ? Encoding.UTF8.GetString(inner) : DecodeBasicBodyTrusted(inner, multiline: false);
                 }
             }
             else if (raw[0] == (byte)'\'' && raw.Length >= 2 && raw[^1] == (byte)'\'')
@@ -125,15 +126,23 @@ internal static class TomlValueDecoder
     }
 
     /// <summary>Escape-aware decode for parse-validated basic-string bodies.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static string DecodeBasicBodyTrusted(ReadOnlySpan<byte> inner, bool multiline)
     {
         // IndexOf is vectorized; escape-free validated bodies need no scan at all.
-        if (inner.IndexOf((byte)'\\') < 0)
+        int firstBackslash = inner.IndexOf((byte)'\\');
+        if (firstBackslash < 0)
         {
             return Encoding.UTF8.GetString(inner);
         }
 
-        if (TryDecodeBasic(inner, multiline, out string decoded, TomlVersion.Latest))
+        return DecodeBasicBodyTrustedSlow(inner, firstBackslash, multiline);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static string DecodeBasicBodyTrustedSlow(ReadOnlySpan<byte> inner, int firstBackslash, bool multiline)
+    {
+        if (TryDecodeBasicTrusted(inner, firstBackslash, multiline, out string decoded))
         {
             return decoded;
         }
@@ -1086,6 +1095,134 @@ internal static class TomlValueDecoder
         return decoded;
     }
 
+    private static bool TryDecodeBasicTrusted(ReadOnlySpan<byte> inner, int firstBackslash, bool multiline, out string decoded)
+    {
+        decoded = string.Empty;
+
+        byte[]? rented = null;
+        Span<byte> buffer = inner.Length <= 512
+            ? stackalloc byte[512].Slice(0, inner.Length)
+            : rented = ArrayPool<byte>.Shared.Rent(inner.Length);
+        try
+        {
+            int written = firstBackslash;
+            if (firstBackslash > 0)
+            {
+                inner.Slice(0, firstBackslash).CopyTo(buffer);
+            }
+
+            int i = firstBackslash;
+            const int CopyScalarWindow = 16;
+
+            while (i < inner.Length)
+            {
+                // Pre-validated input: inner[i] is either '\\' (at firstBackslash or loop-top)
+                // or a short run leading into the next '\\'.
+                if (inner[i] == (byte)'\\')
+                {
+                    if (multiline)
+                    {
+                        int j = i + 1;
+                        while (j < inner.Length && (inner[j] == (byte)' ' || inner[j] == (byte)'\t')) j++;
+                        if (j < inner.Length && inner[j] == (byte)'\n')
+                        {
+                            i = j + 1;
+                            while (i < inner.Length && IsTrimmedWhitespace(inner[i])) i++;
+                            goto CopyOrdinaryRun;
+                        }
+                        if (j + 1 < inner.Length && inner[j] == (byte)'\r' && inner[j + 1] == (byte)'\n')
+                        {
+                            i = j + 2;
+                            while (i < inner.Length && IsTrimmedWhitespace(inner[i])) i++;
+                            goto CopyOrdinaryRun;
+                        }
+                    }
+
+                    i++;
+                    if (i >= inner.Length)
+                    {
+                        return false;
+                    }
+
+                    byte esc = inner[i++];
+                    switch (esc)
+                    {
+                        case (byte)'b': buffer[written++] = 0x08; break;
+                        case (byte)'t': buffer[written++] = 0x09; break;
+                        case (byte)'n': buffer[written++] = 0x0A; break;
+                        case (byte)'f': buffer[written++] = 0x0C; break;
+                        case (byte)'r': buffer[written++] = 0x0D; break;
+                        case (byte)'"': buffer[written++] = (byte)'"'; break;
+                        case (byte)'\\': buffer[written++] = (byte)'\\'; break;
+                        case (byte)'e': buffer[written++] = 0x1B; break;
+                        case (byte)'x':
+                            if (i + 1 >= inner.Length) return false;
+                            if (!TryParseHex(inner.Slice(i, 2), out int cpX)) return false;
+                            if (!AppendCodePoint(buffer, ref written, cpX)) return false;
+                            i += 2;
+                            break;
+                        case (byte)'u':
+                            if (i + 3 >= inner.Length) return false;
+                            if (!TryParseHex(inner.Slice(i, 4), out int cpU)) return false;
+                            if (!AppendCodePoint(buffer, ref written, cpU)) return false;
+                            i += 4;
+                            break;
+                        case (byte)'U':
+                            if (i + 7 >= inner.Length) return false;
+                            if (!TryParseHex(inner.Slice(i, 8), out int cpU8)) return false;
+                            if (!AppendCodePoint(buffer, ref written, cpU8)) return false;
+                            i += 8;
+                            break;
+                        default:
+                            return false;
+                    }
+                }
+
+            CopyOrdinaryRun:
+                int copied = 0;
+                while (i < inner.Length && copied < CopyScalarWindow)
+                {
+                    byte b = inner[i];
+                    if (b == (byte)'\\')
+                    {
+                        break;
+                    }
+                    buffer[written++] = b;
+                    i++;
+                    copied++;
+                }
+
+                if (i < inner.Length && copied == CopyScalarWindow)
+                {
+                    int nextBackslash = inner.Slice(i).IndexOf((byte)'\\');
+                    if (nextBackslash < 0)
+                    {
+                        int tail = inner.Length - i;
+                        inner.Slice(i, tail).CopyTo(buffer.Slice(written));
+                        written += tail;
+                        break;
+                    }
+                    if (nextBackslash > 0)
+                    {
+                        inner.Slice(i, nextBackslash).CopyTo(buffer.Slice(written));
+                        written += nextBackslash;
+                        i += nextBackslash;
+                    }
+                }
+            }
+
+            decoded = Encoding.UTF8.GetString(buffer.Slice(0, written));
+            return true;
+        }
+        finally
+        {
+            if (rented is not null)
+            {
+                ArrayPool<byte>.Shared.Return(rented);
+            }
+        }
+    }
+
     private static bool TryDecodeBasic(ReadOnlySpan<byte> inner, bool multiline, out string decoded, TomlVersion version = TomlVersion.Latest)
     {
         decoded = string.Empty;
@@ -1228,6 +1365,7 @@ internal static class TomlValueDecoder
         }
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static bool IsTrimmedWhitespace(byte b)
         => b == (byte)' ' || b == (byte)'\t' || b == (byte)'\n' || b == (byte)'\r';
 
@@ -1266,6 +1404,7 @@ internal static class TomlValueDecoder
     // Number helpers
     // ------------------------------------------------------------------
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static int DigitValue(byte b)
     {
         if (b >= (byte)'0' && b <= (byte)'9') return b - '0';
@@ -1422,6 +1561,7 @@ internal static class TomlValueDecoder
         return true;
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static bool AppendCodePoint(Span<byte> buffer, ref int written, int codePoint)
     {
         if (codePoint < 0 || codePoint > 0x10FFFF || (codePoint >= 0xD800 && codePoint <= 0xDFFF))

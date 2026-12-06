@@ -1,3 +1,4 @@
+using System.Buffers;
 
 namespace Tomlite;
 
@@ -71,6 +72,100 @@ public sealed partial class TomlDocument
                 CommitNewBaseline(newSource, newResult);
 
                 tx.ResolvePendingSections(this);
+            }
+            finally
+            {
+                _editInProgress = false;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Stages edits via <see cref="TomlEdit"/> and streams the resulting UTF-8 TOML bytes directly
+    /// into <paramref name="writer"/> without mutating the document baseline or running a second full
+    /// re-parse. Use <see cref="Edit"/> when subsequent queries on this document must see the edits.
+    /// </summary>
+    public void EditTo(IBufferWriter<byte> writer, Action<TomlEdit> editAction)
+    {
+        ArgumentNullException.ThrowIfNull(writer);
+        ArgumentNullException.ThrowIfNull(editAction);
+        EditTo(writer, editAction, static (TomlEdit tx, in Action<TomlEdit> action) => action(tx));
+    }
+
+    /// <summary>
+    /// State-passing variant of <see cref="EditTo(IBufferWriter{byte}, Action{TomlEdit})"/>.
+    /// </summary>
+    public void EditTo<TState>(IBufferWriter<byte> writer, in TState state, TomlEditAction<TState> editAction)
+    {
+        ArgumentNullException.ThrowIfNull(writer);
+        ArgumentNullException.ThrowIfNull(editAction);
+
+        lock (_syncRoot)
+        {
+            ThrowIfDisposed();
+            ThrowIfEditing();
+            FlushPendingElement();
+
+            _editInProgress = true;
+            try
+            {
+                var tx = new TomlEdit(this);
+                editAction(tx, in state);
+                tx.CompleteTableWrites();
+
+                if (tx.IsEmpty)
+                {
+                    writer.Write(_source);
+                    return;
+                }
+
+                var sorted = tx.BuildSortedPatches();
+                TomlPatchWriter.MergeTo(_source, sorted, writer);
+            }
+            finally
+            {
+                _editInProgress = false;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Stages edits via <see cref="TomlEdit"/> and returns the merged UTF-8 TOML byte array without
+    /// mutating the document baseline or running a second full re-parse.
+    /// </summary>
+    public byte[] EditToUtf8Bytes(Action<TomlEdit> editAction)
+    {
+        ArgumentNullException.ThrowIfNull(editAction);
+        return EditToUtf8Bytes(editAction, static (TomlEdit tx, in Action<TomlEdit> action) => action(tx));
+    }
+
+    /// <summary>
+    /// State-passing variant of <see cref="EditToUtf8Bytes(Action{TomlEdit})"/>.
+    /// </summary>
+    public byte[] EditToUtf8Bytes<TState>(in TState state, TomlEditAction<TState> editAction)
+    {
+        ArgumentNullException.ThrowIfNull(editAction);
+
+        lock (_syncRoot)
+        {
+            ThrowIfDisposed();
+            ThrowIfEditing();
+            FlushPendingElement();
+
+            _editInProgress = true;
+            try
+            {
+                var tx = new TomlEdit(this);
+                editAction(tx, in state);
+                tx.CompleteTableWrites();
+
+                if (tx.IsEmpty)
+                {
+                    return (byte[])_source.Clone();
+                }
+
+                var sorted = tx.BuildSortedPatches();
+                return TomlPatchWriter.MergeOnly(_source, sorted);
             }
             finally
             {

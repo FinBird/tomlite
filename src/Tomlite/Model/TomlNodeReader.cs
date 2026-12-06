@@ -88,16 +88,20 @@ internal static class TomlNodeReader
 
     public static T Get<T>(TomlDocument document, int nodeId, LazyPathText path)
     {
-        var raw = ValueSpan(document, nodeId);
-        var kind = document.GetNode(nodeId).Kind;
-        return GetFromSpanCore<T>(raw, kind, path, IsParseValidated(document));
+        var entry = document.GetNode(nodeId);
+        ReadOnlySpan<byte> raw = entry.ValueLength > 0
+            ? document.Source.Slice(entry.ValueStart, entry.ValueLength)
+            : default;
+        return GetFromSpanCore<T>(raw, entry.Kind, path, IsParseValidated(document), (entry.Flags & TomlNodeFlags.EscapeFree) != 0);
     }
 
     public static bool TryGet<T>(TomlDocument document, int nodeId, [MaybeNullWhen(false)] out T value)
     {
-        var raw = ValueSpan(document, nodeId);
-        var kind = document.GetNode(nodeId).Kind;
-        return TryGetFromSpanCore(raw, kind, out value, IsParseValidated(document));
+        var entry = document.GetNode(nodeId);
+        ReadOnlySpan<byte> raw = entry.ValueLength > 0
+            ? document.Source.Slice(entry.ValueStart, entry.ValueLength)
+            : default;
+        return TryGetFromSpanCore(raw, entry.Kind, out value, IsParseValidated(document), (entry.Flags & TomlNodeFlags.EscapeFree) != 0);
     }
 
     public static bool TryGetFromSpan<T>(ReadOnlySpan<byte> raw, [MaybeNullWhen(false)] out T value)
@@ -119,20 +123,20 @@ internal static class TomlNodeReader
     // Core conversion
     // ------------------------------------------------------------------
 
-    private static T GetFromSpanCore<T>(ReadOnlySpan<byte> raw, TomlKind kind, LazyPathText path, bool trusted)
+    private static T GetFromSpanCore<T>(ReadOnlySpan<byte> raw, TomlKind kind, LazyPathText path, bool trusted, bool escapeFree = false)
     {
-        if (!TryConvert(raw, kind, out T? value, path, trusted))
+        if (!TryConvert(raw, kind, out T? value, path, trusted, escapeFree))
         {
             throw ThrowHelper.TypeMismatch(path.Materialize(), TypeToKind(typeof(T)), kind);
         }
         return value!;
     }
 
-    private static bool TryGetFromSpanCore<T>(ReadOnlySpan<byte> raw, TomlKind kind, [MaybeNullWhen(false)] out T value, bool trusted)
+    private static bool TryGetFromSpanCore<T>(ReadOnlySpan<byte> raw, TomlKind kind, [MaybeNullWhen(false)] out T value, bool trusted, bool escapeFree = false)
     {
         try
         {
-            if (TryConvert(raw, kind, out value, LazyPathText.None, trusted))
+            if (TryConvert(raw, kind, out value, LazyPathText.None, trusted, escapeFree))
             {
                 return true;
             }
@@ -146,7 +150,7 @@ internal static class TomlNodeReader
         return false;
     }
 
-    private static bool TryConvert<T>(ReadOnlySpan<byte> raw, TomlKind kind, [MaybeNullWhen(false)] out T value, LazyPathText path, bool trusted)
+    private static bool TryConvert<T>(ReadOnlySpan<byte> raw, TomlKind kind, [MaybeNullWhen(false)] out T value, LazyPathText path, bool trusted, bool escapeFree = false)
     {
         // Fast dispatch for native types (typeof(T) checks are JIT-eliminated for value types).
         if (typeof(T) == typeof(string))
@@ -157,7 +161,7 @@ internal static class TomlNodeReader
                 return false;
             }
             value = trusted
-                ? (T)(object)TomlValueDecoder.DecodeStringTrusted(raw)
+                ? (T)(object)TomlValueDecoder.DecodeStringTrusted(raw, escapeFree)
                 : (T)(object)TomlValueDecoder.DecodeString(raw, SourceFor(raw), TomlVersion.Latest);
             return true;
         }
@@ -495,14 +499,6 @@ internal static class TomlNodeReader
     // ------------------------------------------------------------------
 
     private static ReadOnlySpan<byte> SourceFor(ReadOnlySpan<byte> raw) => raw;
-
-    private static ReadOnlySpan<byte> ValueSpan(TomlDocument document, int nodeId)
-    {
-        var node = document.GetNode(nodeId);
-        return node.ValueLength > 0
-            ? document.Source.Slice(node.ValueStart, node.ValueLength)
-            : default;
-    }
 }
 
 /// <summary>

@@ -42,7 +42,7 @@ internal sealed class TomlParseResult
         : (uint)id < (uint)NodeCount;
 
     /// <summary>Child lookup: (parentId, nameId) -> nodeId. Built by the parser; may be null before build.</summary>
-    public Dictionary<long, int>? ChildIndex { get; set; }
+    public TomlChildIndex? ChildIndex { get; set; }
 
     /// <summary>The interned key table shared by all NameId references.</summary>
     public TomlKeyTable Keys { get; init; } = new();
@@ -53,7 +53,7 @@ internal sealed class TomlParseResult
     /// <summary>Builds the (parentId, nameId) -> childId index. Called once after parsing.</summary>
     public void BuildChildIndex()
     {
-        var index = new Dictionary<long, int>(NodeCount);
+        var index = new TomlChildIndex(NodeCount);
         for (int id = 0; id < NodeCount; id++)
         {
             ref readonly var node = ref Nodes[id];
@@ -66,7 +66,7 @@ internal sealed class TomlParseResult
                     continue;
                 }
                 ref readonly var childNode = ref Nodes[child];
-                if (childNode.NameId >= 0) index[MakeKey(id, childNode.NameId)] = child;
+                if (childNode.NameId >= 0) index.Set(id, childNode.NameId, child);
                 child = childNode.NextSiblingId;
             }
         }

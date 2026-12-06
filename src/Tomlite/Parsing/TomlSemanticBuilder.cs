@@ -82,10 +82,11 @@ internal sealed class TomlSemanticBuilder
 
     private readonly byte[] _source;
     private readonly TomlParseOptions _options;
-    private readonly TomlKeyTable _keys = new();
+    private readonly TomlKeyTable _keys;
     private readonly SegmentedBuffer<NodeEntry> _nodes;
     private readonly SegmentedBuffer<int> _depths;
     private readonly int _scalarCapacity;
+    private readonly int _arrayCapacity;
     private SegmentedBuffer<ScalarArrayEntry>? _scalarElements;
     private List<PureScalarRun>? _scalarRuns;
     private Dictionary<int, int>? _scalarOverrides;
@@ -93,7 +94,7 @@ internal sealed class TomlSemanticBuilder
     private Dictionary<int, TomlArrayIndex>? _arrays;
     private Dictionary<int, (int Count, int LastElementId, bool Contiguous)>? _arrayTables;
     private int _logicalNodeCount = 1;
-    private readonly Dictionary<long, int> _byName;
+    private readonly TomlChildIndex _byName;
     private readonly List<int> _syntheticStatementNodes = new();
 
     public TomlSemanticBuilder(byte[] source, TomlParseOptions options)
@@ -118,20 +119,31 @@ internal sealed class TomlSemanticBuilder
         //  - < 512 B : unpresized (backing array would dominate tiny inputs);
         //  - < 2 KB  : match nodeCapacity (Length/32, ~32 entries/KB fits normal configs);
         //  - < 64 KB : Length/16 (avoids rehash on denser configs without 4x over-sizing);
-        //  - >= 64 KB: Length/8 clamped to 65536 (bounds degenerate single-string inputs at
-        //              one ~1.5 MB backing store while keeping dense multi-MiB tables fast).
+        //  - >= 64 KB: Length/16 clamped to 65536 (keeps mid/large lockfile hash tables
+        //              inside L2 cache while bounding multi-MiB tables at one backing store).
         int byNameCapacity = source.Length switch
         {
             < 512 => 0,
             < 2048 => nodeCapacity,
             < 65536 => source.Length / 16,
-            _ => Math.Clamp(source.Length / 8, 16, 65536),
+            _ => Math.Clamp(source.Length / 16, 16, 65536),
         };
+        int keyCapacity = source.Length switch
+        {
+            < 512 => 0,
+            < 4096 => 32,
+            _ => Math.Clamp(source.Length / 1024, 32, 128),
+        };
+        int arrayCapacity = source.Length < 4096
+            ? 0
+            : Math.Clamp(source.Length / 1024, 16, 2048);
         if (source.Length >= 32 * 1024 && TryCountSparseMarkers(source, out int markers))
         {
             // Source length overestimates node count for long comments, strings, and scalar arrays.
             nodeCapacity = Math.Min(nodeCapacity, markers + 1); // includes the root
             byNameCapacity = Math.Min(byNameCapacity, markers);
+            keyCapacity = Math.Min(keyCapacity, markers);
+            arrayCapacity = Math.Min(arrayCapacity, markers);
             // The marker count is a hint for scalar elements, not a bound: one '[' can
             // front thousands of them. SegmentedBuffer growth is amortized (the first
             // segment doubles, later segments are fixed-size appends), so an undersized
@@ -140,12 +152,12 @@ internal sealed class TomlSemanticBuilder
             scalarCapacity = Math.Min(scalarCapacity, markers + 1);
         }
 
+        _keys = new TomlKeyTable(source, keyCapacity);
         _scalarCapacity = scalarCapacity;
+        _arrayCapacity = arrayCapacity;
         _nodes = new SegmentedBuffer<NodeEntry>(nodeCapacity);
         _depths = new SegmentedBuffer<int>(nodeCapacity);
-        _byName = byNameCapacity > 0
-            ? new Dictionary<long, int>(byNameCapacity)
-            : new Dictionary<long, int>();
+        _byName = new TomlChildIndex(byNameCapacity);
 
         // Root pseudo-node: id 0, Kind = Table, no parent, no name, no spans.
         _nodes.Add(NewNode(-1, -1, TomlKind.Table, TomlNodeFlags.None));
@@ -363,7 +375,7 @@ internal sealed class TomlSemanticBuilder
             container.KeyLength = keyLength;
             ApplySpans(ref container, spans);
             containerId = Append(parent, container);
-            (_arrayTables ??= new Dictionary<int, (int Count, int LastElementId, bool Contiguous)>())
+            (_arrayTables ??= new Dictionary<int, (int Count, int LastElementId, bool Contiguous)>(4))
                 .Add(containerId, (0, -1, true));
         }
         else
@@ -396,7 +408,7 @@ internal sealed class TomlSemanticBuilder
                     previous = child;
                     count++;
                 }
-                (_arrayTables ??= new Dictionary<int, (int Count, int LastElementId, bool Contiguous)>())
+                (_arrayTables ??= new Dictionary<int, (int Count, int LastElementId, bool Contiguous)>(4))
                     [containerId] = (count, previous, contiguous);
             }
         }
@@ -537,14 +549,15 @@ internal sealed class TomlSemanticBuilder
         bool deferStatementSpans,
         TomlKind kind,
         int valueStart,
-        int valueLength)
+        int valueLength,
+        TomlNodeFlags extraFlags = TomlNodeFlags.None)
     {
         if (!isElement && FindChild(parentId, key.NameId) >= 0)
         {
             throw Error(TomlErrorCode.DuplicateKey, key.Start, key.Length, "Duplicate key.");
         }
 
-        TomlNodeFlags flags = TomlNodeFlags.None;
+        TomlNodeFlags flags = extraFlags;
         if (!isElement && key.Quoted)
         {
             flags |= TomlNodeFlags.KeyQuoted;
@@ -606,7 +619,7 @@ internal sealed class TomlSemanticBuilder
     /// <see cref="LinkChild"/> records only the sparse boundary overrides, so pure-scalar
     /// chains (the bulk case) cost 8 bytes of span + 1 byte of kind per element.
     /// </summary>
-    public int AddScalarElement(int parentId, int start, int length, TomlKind kind)
+    public int AddScalarElement(int parentId, int start, int length, TomlKind kind, bool isEscapeFree = false)
     {
         CheckNodeLimit();
         _scalarElements ??= new SegmentedBuffer<ScalarArrayEntry>(_scalarCapacity);
@@ -619,7 +632,8 @@ internal sealed class TomlSemanticBuilder
             ValueStart = start,
             ValueLength = length,
         });
-        (_scalarKinds ??= new ScalarKindTable()).Add((byte)kind);
+        byte storedKind = isEscapeFree ? (byte)((byte)kind | ScalarKindTable.EscapeFreeFlag) : (byte)kind;
+        (_scalarKinds ??= new ScalarKindTable()).Add(storedKind);
         _logicalNodeCount++;
         TrackScalarRun(parentId, index);
         LinkChild(parentId, id);
@@ -642,7 +656,8 @@ internal sealed class TomlSemanticBuilder
         }
         else
         {
-            (_scalarRuns ??= new List<PureScalarRun>()).Add(new PureScalarRun(index, 1, parentId));
+            (_scalarRuns ??= new List<PureScalarRun>(Math.Clamp(_scalarCapacity / 8, 8, 256)))
+                .Add(new PureScalarRun(index, 1, parentId));
         }
     }
 
@@ -691,7 +706,9 @@ internal sealed class TomlSemanticBuilder
             Debug.Assert(child == -1,
                 $"Array at node {nodeId} declared {count} elements but its sibling chain ended early.");
         }
-        (_arrays ??= new Dictionary<int, TomlArrayIndex>())[nodeId] =
+        (_arrays ??= _arrayCapacity > 0
+            ? new Dictionary<int, TomlArrayIndex>(_arrayCapacity)
+            : new Dictionary<int, TomlArrayIndex>())[nodeId] =
             new TomlArrayIndex(count, firstId, contiguous, checkpoints);
     }
 
@@ -793,7 +810,7 @@ internal sealed class TomlSemanticBuilder
     }
 
     private int FindChild(int parentId, int nameId)
-        => _byName.TryGetValue(TomlParseResult.MakeKey(parentId, nameId), out int id) ? id : -1;
+        => _byName.TryGetValue(parentId, nameId, out int id) ? id : -1;
 
     private static NodeEntry NewNode(int parentId, int nameId, TomlKind kind, TomlNodeFlags flags)
         => new()
@@ -843,7 +860,7 @@ internal sealed class TomlSemanticBuilder
             {
                 // Later siblings with the same name (array-of-tables elements) overwrite the entry,
                 // which conveniently makes the index resolve to the last element.
-                _byName[TomlParseResult.MakeKey(parentId, node.NameId)] = id;
+                _byName.Set(parentId, node.NameId, id);
             }
         }
 
@@ -853,12 +870,17 @@ internal sealed class TomlSemanticBuilder
     private static bool IncrementsDepth(TomlKind kind)
         => kind is TomlKind.Table or TomlKind.Array or TomlKind.InlineTable;
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private void CheckNodeLimit()
     {
         if (_logicalNodeCount >= _options.MaxNodeCount)
-            throw ThrowHelper.ResourceLimit(
-                $"The document exceeds the maximum node count of {_options.MaxNodeCount}.");
+            ThrowNodeLimit();
     }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void ThrowNodeLimit()
+        => throw ThrowHelper.ResourceLimit(
+            $"The document exceeds the maximum node count of {_options.MaxNodeCount}.");
 
     private void LinkChild(int parentId, int id)
     {

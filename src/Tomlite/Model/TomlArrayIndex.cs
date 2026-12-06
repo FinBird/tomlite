@@ -60,6 +60,8 @@ internal readonly struct PureScalarRun
 /// </summary>
 internal sealed class ScalarKindTable
 {
+    internal const byte EscapeFreeFlag = 0x80;
+    internal const byte KindMask = 0x7F;
     private const int ChunkShift = 12; // matches SegmentedBuffer<T> segment length (4096)
     private const int ChunkLength = 1 << ChunkShift;
     private const int ChunkMask = ChunkLength - 1;

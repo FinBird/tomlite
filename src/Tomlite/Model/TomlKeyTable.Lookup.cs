@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Unicode;
 
@@ -33,6 +34,7 @@ internal sealed partial class TomlKeyTable
     private int _coldQueryCount;
 
     /// <summary>Looks up a decoded name with ordinal equality; -1 when absent or invalid.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public int TryGetId(string key)
     {
         var map = Volatile.Read(ref _nameLookup);
@@ -44,13 +46,13 @@ internal sealed partial class TomlKeyTable
 
     private int FindCold(string key)
     {
-        if (_keys.Count == 0) return -1;
+        if (_count == 0) return -1;
 
         int id = MatchUtf8(key);
         if (id >= 0 && Volatile.Read(ref _coldQueryCount) < LookupBuildThreshold
             && Interlocked.Increment(ref _coldQueryCount) == LookupBuildThreshold)
         {
-            if (_keys.Count <= SmallKeyTable)
+            if (_count <= SmallKeyTable)
             {
                 BuildNameLookup();
             }
@@ -92,6 +94,7 @@ internal sealed partial class TomlKeyTable
         return fallback;
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static int CacheStart(string key)
     {
         // Use a cheap bucket hint for very long names. An ordinal comparison, not the
@@ -103,7 +106,7 @@ internal sealed partial class TomlKeyTable
     private void CountUncachedLookup(NameCache cache)
     {
         // Promote only after enough cold-path work to justify decoding every key.
-        int threshold = Math.Max(CacheSlots, _keys.Count);
+        int threshold = Math.Max(CacheSlots, _count);
         if (Volatile.Read(ref cache.UncachedLookups) < threshold
             && Interlocked.Increment(ref cache.UncachedLookups) == threshold)
         {
@@ -112,10 +115,11 @@ internal sealed partial class TomlKeyTable
         }
     }
 
+    [MethodImpl(MethodImplOptions.NoInlining)]
     private void BuildNameLookup()
     {
-        var map = new Dictionary<string, int>(_keys.Count, StringComparer.Ordinal);
-        for (int id = 0; id < _keys.Count; id++) map[Encoding.UTF8.GetString(_keys[id])] = id;
+        var map = new Dictionary<string, int>(_count, StringComparer.Ordinal);
+        for (int id = 0; id < _count; id++) map[Encoding.UTF8.GetString(GetSpan(id))] = id;
         Volatile.Write(ref _nameLookup, map);
     }
 
@@ -127,6 +131,7 @@ internal sealed partial class TomlKeyTable
         return MatchUtf8(key, utf8);
     }
 
+    [MethodImpl(MethodImplOptions.NoInlining)]
     private int MatchLongUtf8(string key)
     {
         int length = Encoding.UTF8.GetByteCount(key);

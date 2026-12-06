@@ -1,5 +1,7 @@
+using System.Buffers;
 using System.Diagnostics;
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
@@ -9,7 +11,7 @@ namespace Tomlite.Benchmarks;
 internal static class ExternalCorpusProbe
 {
     private static readonly string[] Tracks =
-        ["parse", "parse-owned", "materialize", "materialize-owned", "lossless", "lossless-owned", "lossless-bytes", "edit-write", "edit-write-owned"];
+        ["parse", "parse-owned", "materialize", "materialize-owned", "lossless", "lossless-owned", "lossless-bytes", "edit-write", "edit-write-owned", "edit-write-utf8", "edit-stream"];
 
     public static int Run(ReadOnlySpan<string> args)
     {
@@ -41,11 +43,26 @@ internal static class ExternalCorpusProbe
                 return 0;
             }
 
-            if (track.StartsWith("edit-write", StringComparison.Ordinal))
+            if (track.StartsWith("edit-", StringComparison.Ordinal))
             {
                 using var editCheckDoc = TomlDocument.Parse(input, options);
-                ApplyStandardEdit(editCheckDoc);
-                string edited = editCheckDoc.ToTomlString(TomlWriteMode.Preserve);
+                string edited;
+                if (track == "edit-stream")
+                {
+                    var checkWriter = new ArrayBufferWriter<byte>(input.Length + 128);
+                    editCheckDoc.EditTo(checkWriter, static tx =>
+                    {
+                        tx.Set(["app", "version"], "2.1.0-patched");
+                        tx.Set(["server", "port"], 9443L);
+                        tx.Set(["server", "cache", "cluster_mode"], true);
+                    });
+                    edited = Encoding.UTF8.GetString(checkWriter.WrittenSpan);
+                }
+                else
+                {
+                    ApplyStandardEdit(editCheckDoc);
+                    edited = editCheckDoc.ToTomlString(TomlWriteMode.Preserve);
+                }
                 using var reparsed = TomlDocument.Parse(edited, options);
                 if (reparsed["app"]["version"].Get<string>() != "2.1.0-patched"
                     || reparsed["server"]["port"].Get<long>() != 9443L
@@ -58,11 +75,28 @@ internal static class ExternalCorpusProbe
             }
 
             bool owned = track.EndsWith("-owned", StringComparison.Ordinal);
+            var streamBuffer = track == "edit-stream" ? new ArrayBufferWriter<byte>(input.Length + 256) : null;
             long Operation()
             {
                 using var doc = owned ? TomlDocument.ParseOwned(input, options) : TomlDocument.Parse(input, options);
                 if (track.StartsWith("materialize", StringComparison.Ordinal))
                     return FastDigest((Dictionary<string, object>)Materialize(doc, 0, doc.GetNode(0)));
+                if (track == "edit-stream")
+                {
+                    streamBuffer!.Clear();
+                    doc.EditTo(streamBuffer, static tx =>
+                    {
+                        tx.Set(["app", "version"], "2.1.0-patched");
+                        tx.Set(["server", "port"], 9443L);
+                        tx.Set(["server", "cache", "cluster_mode"], true);
+                    });
+                    return streamBuffer.WrittenCount;
+                }
+                if (track == "edit-write-utf8")
+                {
+                    ApplyStandardEdit(doc);
+                    return doc.ToUtf8Bytes(TomlWriteMode.Preserve).Length;
+                }
                 if (track.StartsWith("edit-write", StringComparison.Ordinal))
                 {
                     ApplyStandardEdit(doc);
@@ -74,17 +108,52 @@ internal static class ExternalCorpusProbe
             }
 
             long sink = 0;
-            int warmIters = 0;
-            long warmStart = Stopwatch.GetTimestamp();
-            do
-            {
-                sink = unchecked(sink + Operation());
-                warmIters++;
-            } while (warmIters < 3 || Stopwatch.GetElapsedTime(warmStart).TotalSeconds < 1);
+            bool isAot = !RuntimeFeature.IsDynamicCodeSupported;
+            double minWarmupMs = isAot ? 200.0 : 2000.0;
+            double maxWarmupMs = isAot ? 2500.0 : 5000.0;
+            const double windowTargetMs = 100.0;
 
-            double estimateUs = Stopwatch.GetElapsedTime(warmStart).TotalMicroseconds / warmIters;
-            int batch = Math.Max(1, (int)Math.Ceiling(55_000 / Math.Max(estimateUs, 1)));
-            double[] samples = new double[10];
+            var warmupWindows = new List<double>(40);
+            long warmStart = Stopwatch.GetTimestamp();
+            double lastWindowUs = 0;
+            while (true)
+            {
+                long winStart = Stopwatch.GetTimestamp();
+                int winIters = 0;
+                do
+                {
+                    sink = unchecked(sink + Operation());
+                    winIters++;
+                } while (Stopwatch.GetElapsedTime(winStart).TotalMilliseconds < windowTargetMs);
+
+                lastWindowUs = Stopwatch.GetElapsedTime(winStart).TotalMicroseconds / winIters;
+                warmupWindows.Add(lastWindowUs);
+
+                double totalWarmMs = Stopwatch.GetElapsedTime(warmStart).TotalMilliseconds;
+                if (totalWarmMs >= maxWarmupMs)
+                    break;
+
+                if (totalWarmMs >= minWarmupMs && warmupWindows.Count >= 3)
+                {
+                    double a = warmupWindows[^3], b = warmupWindows[^2], c = warmupWindows[^1];
+                    double min3 = Math.Min(a, Math.Min(b, c));
+                    double max3 = Math.Max(a, Math.Max(b, c));
+                    double med3 = a + b + c - min3 - max3;
+                    if (med3 > 0 && (max3 - min3) / med3 < 0.03)
+                        break;
+                }
+            }
+
+            double warmupMs = Stopwatch.GetElapsedTime(warmStart).TotalMilliseconds;
+
+            // Isolate warmup garbage from measured sampling batches so Gen2 pauses do not poison early samples.
+            GC.Collect(GC.MaxGeneration, GCCollectionMode.Forced, blocking: true, compacting: true);
+            GC.WaitForPendingFinalizers();
+            GC.Collect(GC.MaxGeneration, GCCollectionMode.Forced, blocking: true, compacting: true);
+
+            double estimateUs = Math.Max(lastWindowUs, 1.0);
+            int batch = Math.Max(1, (int)Math.Ceiling(60_000 / estimateUs));
+            double[] samples = new double[11];
             long totalIters = 0;
             long allocated = 0;
             for (int sample = 0; sample < samples.Length; sample++)
@@ -96,34 +165,52 @@ internal static class ExternalCorpusProbe
                 {
                     for (int i = 0; i < batch; i++) sink = unchecked(sink + Operation());
                     iterations += batch;
-                } while (Stopwatch.GetElapsedTime(start).TotalMilliseconds < 55);
+                } while (Stopwatch.GetElapsedTime(start).TotalMilliseconds < 60);
                 samples[sample] = Stopwatch.GetElapsedTime(start).TotalMicroseconds / iterations;
                 allocated += GC.GetAllocatedBytesForCurrentThread() - before;
                 totalIters += iterations;
             }
 
+            double[] sorted = (double[])samples.Clone();
+            Array.Sort(sorted);
+            double median = sorted[5];
+            double min = sorted[0];
+            double p90 = sorted[9]; // 90th percentile across 11 samples (0-based index 9)
             double mean = samples.Average();
             double stdev = Math.Sqrt(samples.Sum(x => (x - mean) * (x - mean)) / (samples.Length - 1));
-            Console.WriteLine(JsonSerializer.Serialize(new
+
+            using (var stdout = Console.OpenStandardOutput())
+            using (var writer = new Utf8JsonWriter(stdout))
             {
-                track,
-                bytes = input.Length,
-                samples = samples.Length,
-                total_iters = totalIters,
-                mean_us = mean,
-                stdev_us = stdev,
-                throughput_mb_s = input.Length / mean,
-                allocated_bytes_per_op = (double)allocated / totalIters,
-                audit_digest = audit,
-                sink,
-                lossless_ok = lossless,
-                samples_us = samples,
-                runtime = RuntimeInformation.FrameworkDescription,
-                os = RuntimeInformation.OSDescription,
-                architecture = RuntimeInformation.ProcessArchitecture.ToString(),
-                server_gc = System.Runtime.GCSettings.IsServerGC,
-                tiered_compilation = Environment.GetEnvironmentVariable("DOTNET_TieredCompilation") ?? "default",
-            }));
+                writer.WriteStartObject();
+                writer.WriteString("track", track);
+                writer.WriteNumber("bytes", input.Length);
+                writer.WriteNumber("samples", samples.Length);
+                writer.WriteNumber("total_iters", totalIters);
+                writer.WriteNumber("median_us", median);
+                writer.WriteNumber("mean_us", mean);
+                writer.WriteNumber("min_us", min);
+                writer.WriteNumber("p90_us", p90);
+                writer.WriteNumber("stdev_us", stdev);
+                writer.WriteNumber("throughput_mb_s", input.Length / median);
+                writer.WriteNumber("allocated_bytes_per_op", (double)allocated / totalIters);
+                writer.WriteString("audit_digest", audit);
+                writer.WriteNumber("sink", sink);
+                writer.WriteBoolean("lossless_ok", lossless);
+                writer.WriteStartArray("samples_us");
+                foreach (double s in samples) writer.WriteNumberValue(s);
+                writer.WriteEndArray();
+                writer.WriteString("runtime", RuntimeInformation.FrameworkDescription);
+                writer.WriteString("os", RuntimeInformation.OSDescription);
+                writer.WriteString("architecture", RuntimeInformation.ProcessArchitecture.ToString());
+                writer.WriteBoolean("is_aot", isAot);
+                writer.WriteNumber("warmup_ms", warmupMs);
+                writer.WriteBoolean("server_gc", System.Runtime.GCSettings.IsServerGC);
+                writer.WriteString("tiered_compilation", Environment.GetEnvironmentVariable("DOTNET_TieredCompilation") ?? "default");
+                writer.WriteEndObject();
+                writer.Flush();
+            }
+            Console.WriteLine();
             return 0;
         }
         catch (Exception ex)
@@ -179,7 +266,7 @@ internal static class ExternalCorpusProbe
         var raw = doc.Source.Slice(node.ValueStart, node.ValueLength);
         return node.Kind switch
         {
-            TomlKind.String => TomlValueDecoder.DecodeStringTrusted(raw),
+            TomlKind.String => TomlValueDecoder.DecodeStringTrusted(raw, (node.Flags & TomlNodeFlags.EscapeFree) != 0),
             TomlKind.Integer => TomlValueDecoder.DecodeInteger(raw, doc.Source),
             TomlKind.Float => TomlValueDecoder.DecodeFloat(raw, doc.Source),
             TomlKind.Boolean => TomlValueDecoder.DecodeBoolean(raw, doc.Source),

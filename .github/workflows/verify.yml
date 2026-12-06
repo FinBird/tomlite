@@ -96,6 +96,11 @@ jobs:
           printf '%s\n' "$smoke_out"
           grep -q 'AOT SMOKE PASS' <<<"$smoke_out"
 
+          dotnet publish benchmarks/Tomlite.CorpusProbe -c Release -r win-x64 -o artifacts/verify/corpus-probe
+          printf 'title = "smoke"\nescaped = "\\t\\n\\u0041\\x42"\n' > artifacts/verify/smoke.toml
+          ./artifacts/verify/corpus-probe/Tomlite.CorpusProbe.exe --compare-corpus verify artifacts/verify/smoke.toml > artifacts/verify/smoke-verified.json
+          grep -q '"smoke"' artifacts/verify/smoke-verified.json
+
       - name: Run official toml-test conformance
         run: |
           out="artifacts/official"

@@ -42,20 +42,24 @@ internal ref struct TomlLexer
 
     public byte Current => _pos < _source.Length ? _source[_pos] : (byte)0;
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public byte Peek(int offset = 0)
     {
         int index = _pos + offset;
         return (uint)index < (uint)_source.Length ? _source[index] : (byte)0;
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public byte Advance()
         => _pos < _source.Length ? _source[_pos++] : (byte)0;
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void Advance(int count)
     {
         _pos = count >= _source.Length - _pos ? _source.Length : _pos + count;
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public bool TryConsume(byte b)
     {
         if (_pos < _source.Length && _source[_pos] == b)
@@ -105,6 +109,7 @@ internal ref struct TomlLexer
     }
 
     /// <summary>Skips spaces and tabs (TOML significant whitespace); returns the count skipped.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public int SkipSpacesTabs()
     {
         var remaining = _source.Slice(_pos);
@@ -227,7 +232,7 @@ internal ref struct TomlLexer
             _pos += skipped;
         }
         int length = _pos - start;
-        return new KeySegment(start, length, wasQuoted: false, new StringBody(start, length, isMultiline: false, isLiteral: true));
+        return new KeySegment(start, length, wasQuoted: false, new StringBody(start, length, isMultiline: false, isLiteral: true, isEscapeFree: true));
     }
 
     /// <summary>
@@ -291,6 +296,8 @@ internal ref struct TomlLexer
 
         _pos++;
         int contentStart = _pos;
+        bool hasEscape = false;
+        const int EscapeScalarWindow = 16;
         while (true)
         {
             int hit = _source.Slice(_pos).IndexOfAny(s_basicStringSpecials);
@@ -303,12 +310,56 @@ internal ref struct TomlLexer
             {
                 int end = _pos;
                 _pos++;
-                return new StringBody(contentStart, end - contentStart, isMultiline: false, isLiteral: false, bodyValidated: true);
+                return new StringBody(contentStart, end - contentStart, isMultiline: false, isLiteral: false, bodyValidated: true, isEscapeFree: !hasEscape);
             }
             if (b == (byte)'\\')
             {
+                hasEscape = true;
                 _pos++;
                 ScanBasicEscape();
+
+                // Absorb dense escapes with a 16-byte scalar window instead of re-entering
+                // vectorized IndexOfAny on every short inter-escape run (avoids repeated ARM64
+                // NEON mask-extract / x64 vzeroupper overhead).
+                int ordinary = 0;
+                while ((uint)_pos < (uint)_source.Length && ordinary < EscapeScalarWindow)
+                {
+                    byte nb = _source[_pos];
+                    if (nb == (byte)'"')
+                    {
+                        int end = _pos;
+                        _pos++;
+                        return new StringBody(contentStart, end - contentStart, isMultiline: false, isLiteral: false, bodyValidated: true);
+                    }
+                    if (nb == (byte)'\\')
+                    {
+                        _pos++;
+                        ScanBasicEscape();
+                        ordinary = 0;
+                        continue;
+                    }
+                    if (nb <= 0x1F)
+                    {
+                        if (nb == (byte)'\t')
+                        {
+                            _pos++;
+                            ordinary++;
+                            continue;
+                        }
+                        if (nb == (byte)'\n' || nb == (byte)'\r')
+                            throw Error(TomlErrorCode.InvalidString, _pos, 1, "A single-line string cannot contain a newline.");
+                        throw Error(TomlErrorCode.InvalidString, _pos, 1, "Control character in string.");
+                    }
+                    if (nb == 0x7F)
+                        throw Error(TomlErrorCode.InvalidString, _pos, 1, "Control character in string.");
+
+                    _pos++;
+                    ordinary++;
+                }
+
+                if ((uint)_pos >= (uint)_source.Length)
+                    throw Error(TomlErrorCode.UnexpectedEof, _source.Length, 0, "Unterminated basic string.");
+
                 continue;
             }
             if (b == (byte)'\n' || b == (byte)'\r')
@@ -345,7 +396,7 @@ internal ref struct TomlLexer
             {
                 int end = _pos;
                 _pos++;
-                return new StringBody(contentStart, end - contentStart, isMultiline: false, isLiteral: true, bodyValidated: true);
+                return new StringBody(contentStart, end - contentStart, isMultiline: false, isLiteral: true, bodyValidated: true, isEscapeFree: true);
             }
             if (b == (byte)'\n' || b == (byte)'\r')
                 throw Error(TomlErrorCode.InvalidString, _pos, 1, "A single-line string cannot contain a newline.");
@@ -363,6 +414,7 @@ internal ref struct TomlLexer
         _pos += 3;
         TrimOpeningNewline();
         int contentStart = _pos;
+        bool hasEscape = false;
 
         while (true)
         {
@@ -380,13 +432,14 @@ internal ref struct TomlLexer
                     if (run > 5)
                         throw Error(TomlErrorCode.InvalidString, runStart, run, "Too many consecutive quotes in multi-line basic string.");
                     int contentEnd = runStart + (run - 3);
-                    return new StringBody(contentStart, contentEnd - contentStart, isMultiline: true, isLiteral: false, bodyValidated: true);
+                    return new StringBody(contentStart, contentEnd - contentStart, isMultiline: true, isLiteral: false, bodyValidated: true, isEscapeFree: !hasEscape);
                 }
                 continue;
             }
 
             if (b == (byte)'\\')
             {
+                hasEscape = true;
                 _pos++;
                 if (IsEof)
                     throw Error(TomlErrorCode.UnexpectedEof, _pos, 0, "Unterminated multi-line basic string.");
@@ -449,7 +502,7 @@ internal ref struct TomlLexer
                     if (run > 5)
                         throw Error(TomlErrorCode.InvalidString, runStart, run, "Too many consecutive quotes in multi-line literal string.");
                     int contentEnd = runStart + (run - 3);
-                    return new StringBody(contentStart, contentEnd - contentStart, isMultiline: true, isLiteral: true, bodyValidated: true);
+                    return new StringBody(contentStart, contentEnd - contentStart, isMultiline: true, isLiteral: true, bodyValidated: true, isEscapeFree: true);
                 }
                 continue;
             }
@@ -571,19 +624,21 @@ internal ref struct TomlLexer
     /// </summary>
     public readonly struct StringBody
     {
-        public StringBody(int start, int length, bool isMultiline, bool isLiteral, bool bodyValidated = false)
+        public StringBody(int start, int length, bool isMultiline, bool isLiteral, bool bodyValidated = false, bool isEscapeFree = false)
         {
             Start = start;
             Length = length;
             IsMultiline = isMultiline;
             IsLiteral = isLiteral;
             BodyValidated = bodyValidated;
+            IsEscapeFree = isEscapeFree;
         }
 
         public int Start { get; }
         public int Length { get; }
         public bool IsMultiline { get; }
         public bool IsLiteral { get; }
+        public bool IsEscapeFree { get; }
 
         /// <summary>
         /// A1: true when the lexer scan itself enforced every rule parse-time string
@@ -854,6 +909,7 @@ internal ref struct TomlLexer
 
     // ---------------------------------------------------------------- errors
 
+    [MethodImpl(MethodImplOptions.NoInlining)]
     private TomlSyntaxException Error(TomlErrorCode code, int offset, int length, string message)
         => ThrowHelper.Syntax(code, offset, length, _source, message);
 

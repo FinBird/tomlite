@@ -23,6 +23,7 @@
   <ItemGroup>
     <InternalsVisibleTo Include="Tomlite.Tests" />
     <InternalsVisibleTo Include="Tomlite.Benchmarks" />
+    <InternalsVisibleTo Include="Tomlite.CorpusProbe" />
     <InternalsVisibleTo Include="Tomlite.TestDecoder" />
     <InternalsVisibleTo Include="Tomlite.TestEncoder" />
   </ItemGroup>

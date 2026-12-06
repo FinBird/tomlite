@@ -168,6 +168,9 @@ public sealed partial class TomlDocument : IDisposable
         TomlFormatOptions? formatOptions = null);
     public byte[] ToUtf8Bytes(TomlWriteMode mode = TomlWriteMode.Preserve,
         TomlFormatOptions? formatOptions = null);
+    public void WriteTo(IBufferWriter<byte> writer,
+        TomlWriteMode mode = TomlWriteMode.Preserve,
+        TomlFormatOptions? formatOptions = null);
 
     // --- Saving ---
     public void Save(TomlSaveOptions? options = null);   // atomic write-back to baseline file
@@ -180,6 +183,10 @@ public sealed partial class TomlDocument : IDisposable
 
     // --- Editing & Transactions ---
     public void Edit(Action<TomlEdit> editAction);
+    public void EditTo(IBufferWriter<byte> writer, Action<TomlEdit> editAction);
+    public void EditTo<TState>(IBufferWriter<byte> writer, in TState state, TomlEditAction<TState> editAction);
+    public byte[] EditToUtf8Bytes(Action<TomlEdit> editAction);
+    public byte[] EditToUtf8Bytes<TState>(in TState state, TomlEditAction<TState> editAction);
     public void Batch(Action<TomlDocument> batchAction);
     public void DiscardPendingElement();                    // discards uncommitted AppendTable element (no-op if none)
 
@@ -215,7 +222,8 @@ public sealed partial class TomlDocument : IDisposable
 | `Format` | Keeps standalone comments, EOF comments, blank lines, and trailing comments; normalizes indentation (plus optional `AlignEquals` / `ArrayWrapWidth`, off by default) | Byte-exact value copy (preserves multiline strings/arrays/inline tables, radices, underscores) | Uniform LF (preserves UTF-8 BOM) | Does not downgrade 1.1 syntax; validates output against 1.0 and throws `TomlSaveException` if 1.1 syntax remains |
 
 Additional notes:
-- `ToTomlString(TomlWriteMode.Preserve)` flushes any pending `AppendTable` element and decodes internal source bytes directly to `string`; `ToUtf8Bytes(TomlWriteMode.Preserve)` always returns a defensive `byte[]` copy.
+- `ToTomlString(TomlWriteMode.Preserve)` flushes any pending `AppendTable` element and decodes internal source bytes directly to `string`; `ToUtf8Bytes(TomlWriteMode.Preserve)` returns a defensive `byte[]` copy; `WriteTo(IBufferWriter<byte>, ...)` writes UTF-8 bytes directly to the target buffer writer (zero defensive copy in `Preserve` mode).
+- `EditTo(IBufferWriter<byte>, ...)` and `EditToUtf8Bytes(...)` stage patches via `TomlEdit` and emit the patched UTF-8 bytes without mutating the document baseline or running a second full TOML re-parse. Use `Edit(...)` when subsequent reads or edits on the same `TomlDocument` must see the changes (or when strict post-edit re-parse validation is required).
 - `formatOptions` applies only when `mode == TomlWriteMode.Format` (though `Save*` validates `TomlSaveOptions.FormatOptions` upfront regardless of mode).
 - `Format` is guaranteed idempotent: `Format(Format(x)) == Format(x)`. Comment-only or blank-line documents are preserved rather than emptied.
 

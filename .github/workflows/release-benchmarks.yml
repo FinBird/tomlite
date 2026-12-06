@@ -44,10 +44,12 @@ jobs:
         uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
         with:
           global-json-file: global.json
+          architecture: ${{ matrix.os == 'macos-latest' && 'arm64' || 'x64' }}
 
       - name: Run cross-language TOML benchmarks
         run: |
           export PATH="$HOME/.cargo/bin:$PATH"
+          dotnet --info
           py_bin="python3"
           if ! command -v "$py_bin" >/dev/null 2>&1; then
             py_bin="python"
@@ -69,8 +71,13 @@ jobs:
 
           repeats="${{ inputs.repeats || '3' }}"
           "$bench_py" benchmarks/run_crosslang_bench.py \
+            --aot \
             --repeats "$repeats" \
             --output "artifacts/bench-${{ matrix.os }}"
+
+          if [ "${{ matrix.os }}" = "macos-latest" ]; then
+            "$bench_py" -c "import json, sys; e=json.load(open('artifacts/bench-macos-latest/environment.json')); arch=e.get('process_architecture'); print('macOS .NET ProcessArchitecture:', arch); sys.exit(0 if arch == 'Arm64' else 1)"
+          fi
 
       - name: Upload benchmark results
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -98,20 +105,22 @@ jobs:
           pattern: bench-*
           path: artifacts/bench-merged
 
-      - name: Update README benchmark section
+      - name: Update benchmark docs, charts, and README highlights
         run: |
           python3 benchmarks/run_crosslang_bench.py \
             --merge-artifacts artifacts/bench-merged \
+            --update-benchmarks-doc docs/BENCHMARKS.md \
+            --update-charts docs/assets \
             --update-readme README.md
 
-      - name: Commit updated README
+      - name: Commit updated benchmark artifacts
         run: |
-          if [ -n "$(git status --porcelain README.md)" ]; then
+          if [ -n "$(git status --porcelain README.md docs/BENCHMARKS.md docs/assets)" ]; then
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add README.md
+            git add README.md docs/BENCHMARKS.md docs/assets/crosslang-parse.svg docs/assets/crosslang-edit-lossless.svg
             git commit -m "docs(bench): update multi-platform benchmark results"
             git push
           else
-            echo "README.md benchmark tables are already up to date."
+            echo "Benchmark docs and charts are already up to date."
           fi

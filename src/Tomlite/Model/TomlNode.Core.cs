@@ -576,9 +576,10 @@ public sealed partial class TomlNode : IEquatable<TomlNode>
         }
 
         var raw = loc.Span(_document);
+        NodeEntry entry = default;
         TomlKind decodeKind = loc.IsSubSpan
             ? TomlNodeArrays.ClassifyArrayElement(raw)
-            : _document.GetNode(loc.NodeId).Kind;
+            : (entry = _document.GetNode(loc.NodeId)).Kind;
 
         // Display kind matches the Kind property: an element child of an Array node may
         // carry the parent's kind; the token text is authoritative (a real array always
@@ -601,7 +602,7 @@ public sealed partial class TomlNode : IEquatable<TomlNode>
             return loc.IsSubSpan
                 ? TomlValueDecoder.DecodeString(raw, raw, TomlVersion.Latest)
                 : _document.IsBaselineValidated
-                    ? TomlValueDecoder.DecodeStringTrusted(raw)
+                    ? TomlValueDecoder.DecodeStringTrusted(raw, (entry.Flags & TomlNodeFlags.EscapeFree) != 0)
                     : TomlValueDecoder.DecodeString(raw, raw, TomlVersion.Latest);
         }
 

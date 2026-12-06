@@ -1,3 +1,4 @@
+using System.Buffers;
 
 namespace Tomlite;
 
@@ -47,6 +48,57 @@ internal static class TomlPatchWriter
         }
 
         return result;
+    }
+
+    /// <summary>
+    /// Validates and merges sorted patches into a new UTF-8 buffer without re-parsing.
+    /// </summary>
+    public static byte[] MergeOnly(byte[] baselineSource, IReadOnlyList<TomlPatch> sortedPatches)
+    {
+        ArgumentNullException.ThrowIfNull(baselineSource);
+        ArgumentNullException.ThrowIfNull(sortedPatches);
+
+        Validate(baselineSource, sortedPatches);
+        return Merge(baselineSource, sortedPatches);
+    }
+
+    /// <summary>
+    /// Validates sorted patches and streams the patched document directly into <paramref name="writer"/>
+    /// without allocating an intermediate merged buffer or re-parsing.
+    /// </summary>
+    public static void MergeTo(byte[] baselineSource, IReadOnlyList<TomlPatch> sortedPatches, IBufferWriter<byte> writer)
+    {
+        ArgumentNullException.ThrowIfNull(baselineSource);
+        ArgumentNullException.ThrowIfNull(sortedPatches);
+        ArgumentNullException.ThrowIfNull(writer);
+
+        Validate(baselineSource, sortedPatches);
+
+        if (sortedPatches.Count == 0)
+        {
+            writer.Write(baselineSource);
+            return;
+        }
+
+        int read = 0;
+        for (int i = 0; i < sortedPatches.Count; i++)
+        {
+            var patch = sortedPatches[i];
+            if (patch.Start > read)
+            {
+                writer.Write(baselineSource.AsSpan(read, patch.Start - read));
+            }
+            if (patch.NewBytes.Length > 0)
+            {
+                writer.Write(patch.NewBytes);
+            }
+            read = patch.Start + patch.Length;
+        }
+
+        if (read < baselineSource.Length)
+        {
+            writer.Write(baselineSource.AsSpan(read));
+        }
     }
 
     private static void Validate(byte[] baselineSource, IReadOnlyList<TomlPatch> patches)

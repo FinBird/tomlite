@@ -80,4 +80,7 @@ internal enum TomlNodeFlags : ushort
 
     /// <summary>This table was written as an inline table (<c>{ ... }</c>).</summary>
     Inline = 32,
+
+    /// <summary>String token contains zero backslash escape sequences.</summary>
+    EscapeFree = 64,
 }

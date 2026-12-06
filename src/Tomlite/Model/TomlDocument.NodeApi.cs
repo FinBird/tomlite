@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 
@@ -82,6 +83,24 @@ public sealed partial class TomlDocument
     /// <paramref name="formatOptions"/> applies to <see cref="TomlWriteMode.Format"/> only.</summary>
     public byte[] ToUtf8Bytes(TomlWriteMode mode = TomlWriteMode.Preserve, TomlFormatOptions? formatOptions = null)
         => ToBytesCore(mode, TomlVersion.Latest, formatOptions);
+
+    /// <summary>
+    /// Writes the document as UTF-8 bytes directly to <paramref name="writer"/> without creating a
+    /// defensive copy in <see cref="TomlWriteMode.Preserve"/> mode.
+    /// </summary>
+    public void WriteTo(IBufferWriter<byte> writer, TomlWriteMode mode = TomlWriteMode.Preserve, TomlFormatOptions? formatOptions = null)
+    {
+        ArgumentNullException.ThrowIfNull(writer);
+        if (mode == TomlWriteMode.Preserve)
+        {
+            ThrowIfDisposed();
+            FlushPendingElement();
+            writer.Write(Source);
+            return;
+        }
+
+        writer.Write(ToBytesCore(mode, TomlVersion.Latest, formatOptions));
+    }
 
     /// <summary>Saves to the given path (non-atomic; use <see cref="SaveAtomic"/> for crash safety).</summary>
     public void Save(string path, TomlSaveOptions? options = null) => SaveCore(path, options);
@@ -246,7 +265,7 @@ public sealed partial class TomlDocument
     /// </summary>
     internal void NodeUpsertSpan(int start, int length, TomlNode valueNode)
     {
-        Debug.Assert(Monitor.IsEntered(SyncRoot));
+        Debug.Assert(SyncRoot.IsHeldByCurrentThread);
         ThrowIfDisposed();
         var pendingValue = valueNode.TakeWriteValue();
         Edit(tx => tx.ReplaceValueSpan(start, length, pendingValue));
@@ -258,7 +277,7 @@ public sealed partial class TomlDocument
     /// </summary>
     internal void NodeUpsertAnchoredAt(int tableNodeId, string key, TomlNode valueNode)
     {
-        Debug.Assert(Monitor.IsEntered(SyncRoot));
+        Debug.Assert(SyncRoot.IsHeldByCurrentThread);
         ThrowIfDisposed();
         var pendingValue = valueNode.TakeWriteValue();
         Edit(tx => tx.UpsertNode(tableNodeId, key, TomlValueEncoder.EncodeValue(pendingValue)));
@@ -271,7 +290,7 @@ public sealed partial class TomlDocument
     /// </summary>
     internal void NodeUpsertAnchored(int targetNodeId, TomlNode valueNode)
     {
-        Debug.Assert(Monitor.IsEntered(SyncRoot));
+        Debug.Assert(SyncRoot.IsHeldByCurrentThread);
         ThrowIfDisposed();
         var pendingValue = valueNode.TakeWriteValue();
 
