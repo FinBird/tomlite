@@ -4,7 +4,7 @@
     <TargetFramework>net10.0</TargetFramework>
     <RootNamespace>Tomlite</RootNamespace>
     <AssemblyName>Tomlite</AssemblyName>
-    <Version>0.1.0</Version>
+    <Version>0.1.1</Version>
     <Authors>tomlite contributors</Authors>
     <Company>tomlite contributors</Company>
     <Copyright>Copyright (c) 2026 tomlite contributors</Copyright>
